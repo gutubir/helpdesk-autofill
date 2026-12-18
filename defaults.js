@@ -1,0 +1,17 @@
+// Modelos padrão. Podem ser editados em Opções.
+// Campos: {saudacao} {numero} {titulo} {organizacao} {contato} {descricao}
+//         {tratativa} (como digitada, com ponto final)
+//         {tratativa_frase} (começa em minúscula e sem ponto, para "Conforme atendimento, ...")
+// Linhas do tipo "Rótulo:" que ficarem vazias e parênteses vazios "()" são removidos.
+self.HD_DEFAULTS = {
+  modeloPrivado:
+    "Cliente {contato} ({organizacao}) entrou em contato.\n\nRelato: {descricao}\n\nTratativa: {tratativa}",
+  modeloPublico: "{saudacao}!\n\nConforme atendimento, {tratativa_frase}.\n\nAtte.",
+  tratativas:
+    "Orientado o procedimento na tela e o cliente conseguiu concluir.\n" +
+    "Feito acesso remoto e ajustado o cadastro.\n" +
+    "Tiradas as dúvidas do cliente sobre o processo.",
+  usarIA: true,
+  selPrivado: "",
+  selPublico: ""
+};

@@ -1,0 +1,41 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Helpdesk Autofill - Opções</title>
+<style>
+  body { font: 14px system-ui, sans-serif; max-width: 620px; margin: 24px auto; color: #222; }
+  label { display: block; margin: 16px 0 4px; font-weight: 600; }
+  input, textarea { width: 100%; padding: 7px; box-sizing: border-box; font: 13px system-ui; }
+  small { color: #666; }
+  code { background: #f2f2f2; padding: 0 3px; }
+  button { margin-top: 18px; padding: 8px 16px; }
+</style>
+<h2>Helpdesk Autofill</h2>
+<p><small>Funciona 100% no navegador, sem API e sem custo. Nenhum texto do ticket sai do computador.</small></p>
+
+<label>Modelo do comentário PRIVADO</label>
+<textarea id="modeloPrivado" rows="4"></textarea>
+
+<label>Modelo do comentário PÚBLICO</label>
+<textarea id="modeloPublico" rows="5"></textarea>
+<small>Campos: <code>{saudacao}</code> <code>{numero}</code> <code>{titulo}</code> <code>{organizacao}</code>
+<code>{contato}</code> <code>{descricao}</code> <code>{tratativa}</code> (como digitada) e
+<code>{tratativa_frase}</code> (em minúscula, sem ponto, para usar depois de "Conforme atendimento,").
+Linhas "Rótulo:" vazias e parênteses vazios são removidos.</small>
+
+<label><input type="checkbox" id="usarIA" style="width:auto"> Usar a IA local do Chrome (Gemini Nano) quando estiver disponível</label>
+<small>Grátis e roda no seu computador. Se o Chrome não tiver a IA, usa o modelo acima. <span id="iaStatus"></span></small>
+
+<label>Frases rápidas de tratativa (uma por linha)</label>
+<textarea id="tratativas" rows="6"></textarea>
+<small>Aparecem no painel para preencher a tratativa com um clique.</small>
+
+<label>Seletor CSS do campo de comentário PRIVADO (opcional)</label>
+<input id="selPrivado" placeholder="deixe vazio para detecção automática">
+
+<label>Seletor CSS do campo de comentário PÚBLICO (opcional)</label>
+<input id="selPublico" placeholder="deixe vazio para detecção automática">
+<small>Se a detecção automática errar o campo, use o botão "Diagnóstico" do painel e ajuste aqui.</small>
+
+<br><button id="salvar">Salvar</button> <button id="padrao">Restaurar padrões</button> <span id="ok"></span>
+<script src="defaults.js"></script>
+<script src="options.js"></script>

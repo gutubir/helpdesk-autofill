@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Helpdesk Autofill",
+  "version": "3.0.0",
+  "description": "Lê o ticket aberto na tela e monta os comentários privado e público para você revisar e enviar. Grátis, sem API.",
+  "permissions": ["storage", "activeTab", "scripting", "clipboardWrite"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "Helpdesk Autofill (Alt+Shift+H)" },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+H" },
+      "description": "Abrir o painel no ticket"
+    }
+  },
+  "options_page": "options.html"
+}
