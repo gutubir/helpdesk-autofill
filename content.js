@@ -393,7 +393,7 @@
       .map((el) => ({ tag: el.tagName, classe: String(el.className).slice(0, 80), visivel: visivel(el) }));
     const botoes = [...document.querySelectorAll("button,a")].map((b) => umaLinha(b.innerText)).filter((t) => /coment/i.test(t));
     const out = JSON.stringify({ ticket: lerTicket(), editores: eds, botoes, etapas: etapas().map((e) => e.nome) }, null, 1);
-    try { await navigator.clipboard.writeText(out); st("Diagnóstico copiado. Cole na conversa com o Claude."); }
+    try { await navigator.clipboard.writeText(out); st("Diagnóstico copiado para a área de transferência."); }
     catch (_) { console.log(out); st("Não consegui copiar; veja o console (F12)."); }
   };
 

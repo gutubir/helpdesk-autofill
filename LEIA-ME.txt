@@ -23,4 +23,4 @@ OPÇÕES (no painel: "Ver/editar textos..." > Opções)
 - Modelos do privado e do público, frases rápidas, uso da IA local do Chrome.
 
 SE ALGO NÃO FUNCIONAR
-No painel, "Ver/editar textos..." > Diagnóstico, e cole o resultado na conversa com o Claude.
+No painel, "Ver/editar textos..." > Diagnóstico, para copiar um relatório da tela e usar no ajuste da extensão.
