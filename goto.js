@@ -109,18 +109,29 @@ const Goto = {
       if (!pagina) break;
     }
     const hm = (d) => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
-    return itens
-      .filter((c) => c.answerTime && c.duration > 0)
+    const atendidas = itens.filter((c) => c.answerTime && c.duration > 0);
+
+    // O seu ramal é o número curto que mais aparece. Ele e o seu nome nunca são "quem ligou".
+    const digitos = (x) => String((x && x.number) || "").replace(/\D/g, "");
+    const vezes = {};
+    const partes = atendidas.flatMap((c) => [c.caller, c.callee]).filter(Boolean);
+    for (const p of partes) if (/^\d{2,6}$/.test(digitos(p))) vezes[digitos(p)] = (vezes[digitos(p)] || 0) + 1;
+    const ramal = Object.keys(vezes).sort((a, b) => vezes[b] - vezes[a])[0];
+    const meusNomes = new Set(partes.filter((p) => ramal && digitos(p) === ramal && p.name).map((p) => p.name.trim().toLowerCase()));
+    const souEu = (p) => !!p && ((ramal && digitos(p) === ramal) || meusNomes.has((p.name || "").trim().toLowerCase()));
+
+    return atendidas
       .sort((a, b) => new Date(b.answerTime) - new Date(a.answerTime))
       .slice(0, 30)
       .map((c) => {
-        const outro = (c.direction === "OUTBOUND" ? c.callee : c.caller) || {};
+        const [a, b] = c.direction === "OUTBOUND" ? [c.callee, c.caller] : [c.caller, c.callee];
+        const outro = (souEu(a) && b && (b.name || b.number) && !souEu(b) ? b : a) || {};
         const ini = new Date(c.answerTime);
         const segundos = Math.max(1, Math.round(c.duration / 1000)); // a API devolve milissegundos
         const d = (n) => String(n).padStart(2, "0");
         const h = Math.floor(segundos / 3600);
         return {
-          nome: outro.name || outro.number || "Sem nome",
+          nome: (souEu(outro) ? "" : outro.name || outro.number) || "Sem nome", realizada: c.direction === "OUTBOUND",
           inicio: hm(ini), fim: hm(new Date(ini.getTime() + c.duration)), segundos,
           duracao: (h ? h + ":" : "") + d(Math.floor(segundos / 60) % 60) + ":" + d(segundos % 60)
         };

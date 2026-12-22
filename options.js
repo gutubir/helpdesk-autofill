@@ -55,7 +55,8 @@ $("testarGoto").onclick = async () => {
   $("testeGoto").textContent = r.erro ? "Não funcionou: " + r.erro + "."
     : !r.chamadas ? "Preencha o token, o Client ID e o Client Secret."
     : !c ? "GoTo conectado, mas não há ligação atendida hoje."
-    : `GoTo conectado: ${r.chamadas.length} ligações atendidas hoje.\nÚltima: ${c.nome}, das ${c.inicio} às ${c.fim} (durou ${c.duracao}).`;
+    : `GoTo conectado: ${r.chamadas.length} ligações atendidas hoje.\nCompare com a lista do GoTo:\n` +
+      r.chamadas.slice(0, 5).map((x) => `${x.realizada ? "Realizada" : "Recebida"}: ${x.nome}, das ${x.inicio} às ${x.fim} (durou ${x.duracao})`).join("\n");
 };
 
 // Testa a IA com um ticket fictício.
