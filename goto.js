@@ -60,19 +60,25 @@ const Goto = {
     const g = await this.credenciais();
     if (!g) return null;
     const agora = new Date();
-    const params = { startTime: new Date(agora.getFullYear(), agora.getMonth(), agora.getDate()).toISOString(), endTime: agora.toISOString(), pageSize: 100 };
-    let conta = g.gotoConta, itens = [], pagina = "";
+    const iso = (d) => d.toISOString().replace(/\.\d+Z$/, "Z");
+    const params = { startTime: iso(new Date(agora.getFullYear(), agora.getMonth(), agora.getDate())), endTime: iso(agora), pageSize: 100 };
+    let conta = g.gotoConta, itens = [], pagina = "", procurou = false;
     for (let n = 0; n < 5; n++) {
       const p = new URLSearchParams({ ...params, ...(conta ? { accountKey: conta } : {}), ...(pagina ? { pageMarker: pagina } : {}) });
       const r = await this.pedir(g, "https://api.goto.com/call-history/v1/calls?" + p);
       if (!r.ok) {
-        if (!conta && [400, 403, 404].includes(r.status)) {
-          conta = await this.descobrirConta(g);
-          if (conta) continue;
-          throw new Error("o GoTo pediu o número da conta: preencha em Opções (erro " + r.status + ")");
+        const j = await r.json().catch(() => ({}));
+        const motivo = String(j.message || j.description || j.error_description || j.errorCode || "").slice(0, 200);
+        const fim = " (erro " + r.status + (motivo ? ": " + motivo : "") + ")";
+        if ([400, 403, 404].includes(r.status)) {
+          // Número da conta vazio ou errado: procura o certo uma vez.
+          const achada = procurou ? "" : await this.descobrirConta(g);
+          procurou = true;
+          if (achada && achada !== conta) { conta = achada; continue; }
+          if (r.status === 403) throw new Error("sem permissão: confira o escopo cr.v1.read no token e no client, e o número da conta" + fim);
+          throw new Error((conta ? "o GoTo recusou o número da conta " + conta + ", que não é o ramal: confira em Opções" : "o GoTo pediu o número da conta: preencha em Opções") + fim);
         }
-        if (r.status === 403) throw new Error("sem permissão: confira o escopo cr.v1.read no token e no client, e o número da conta (erro 403)");
-        throw new Error("o GoTo respondeu com erro " + r.status);
+        throw new Error("o GoTo respondeu com erro" + fim);
       }
       const j = await r.json();
       itens = itens.concat(j.items || []);
