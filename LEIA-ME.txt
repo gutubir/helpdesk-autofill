@@ -1,4 +1,4 @@
-HELPDESK AUTOFILL 4.0 - comentários escritos por IA, nada é enviado sozinho
+HELPDESK AUTOFILL 5.0 - comentários escritos por IA, nada é enviado sozinho
 
 INSTALAR (Chrome ou Edge)
 1. Deixe esta pasta em um lugar fixo do computador.
@@ -14,17 +14,24 @@ LIGAR A IA (uma vez só)
 Com a IA ligada, o texto do ticket é enviado à Groq quando você clica no H.
 Sem chave, a extensão usa um texto padrão e nada sai do computador.
 
-USAR - com o ticket aberto no Acelerato
-1. Clique no "H" (ou Alt+Shift+H). A extensão lê o ticket, escreve os textos e
-   abre o comentário PRIVADO já preenchido.
-2. Revise e clique em Enviar. O comentário PÚBLICO abre preenchido em seguida.
-3. Revise e clique em Enviar (ou "Enviar e mudar de etapa").
-4. Em outro ticket, clique no "H" de novo.
+USAR - com o ticket aberto no Acelerato e o GoTo aberto em Ligações > Chamadas
+1. Clique no "H" (ou Alt+Shift+H). A extensão lê o ticket, escreve os textos, abre
+   Apontamentos > Adicionar apontamento e preenche:
+   - O que eu fiz?: o texto privado;
+   - Tipo de apontamento: Suporte (dá para mudar em Opções);
+   - Início e Término: horário e duração da ligação no GoTo.
+2. Confira a ligação no painel. Se for outra, troque na lista: o horário muda junto.
+3. Clique em Salvar e escolha o comentário PRIVADO.
+4. No painel, clique em "Abrir público". Revise e clique em Enviar.
+5. Em outro ticket, clique no "H" de novo.
+
+A ligação é escolhida pelo nome do cliente; sem nome parecido, usa a mais recente
+de hoje e avisa. A data do apontamento não é alterada.
+
+Para voltar ao comentário privado comum: Opções > "Onde lançar o texto PRIVADO".
 
 Opcional: escolha uma "Frase rápida" ou escreva a tratativa em "Ver/editar textos".
 "Gerar de novo" refaz os textos usando essa tratativa.
-Se já houver um comentário aberto, envie ou cancele antes: a extensão não escreve
-por cima dele.
 
 SE ALGO NÃO FUNCIONAR
 "Ver/editar textos e etapas" > Diagnóstico copia um relatório da tela.

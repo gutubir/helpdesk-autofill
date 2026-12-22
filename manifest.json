@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Helpdesk Autofill",
-  "version": "4.1.0",
+  "version": "5.0.0",
   "description": "Lê o ticket aberto na tela e monta os comentários privado e público para você revisar e enviar.",
   "permissions": ["storage", "activeTab", "scripting", "clipboardWrite"],
-  "host_permissions": ["https://api.groq.com/*", "https://*.acelerato.com/*"],
+  "host_permissions": ["https://api.groq.com/*", "https://*.acelerato.com/*", "https://app.goto.com/*"],
   "background": { "service_worker": "background.js" },
   "action": { "default_title": "Helpdesk Autofill (Alt+Shift+H)" },
   "commands": {

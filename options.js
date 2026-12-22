@@ -19,7 +19,7 @@ chrome.storage.local.get({ ...defaults, chaveIA: "" }).then((cfg) => {
 async function salvar() {
   const cfg = { chaveIA: $("chaveIA").value.trim() };
   ids.forEach((id) => (cfg[id] = $(id).value.trim()));
-  ["modeloPrivado", "modeloPublico", "modeloIA"].forEach((id) => { if (!cfg[id]) cfg[id] = defaults[id]; });
+  ["modeloPrivado", "modeloPublico", "modeloIA", "tipoApontamento"].forEach((id) => { if (!cfg[id]) cfg[id] = defaults[id]; });
   await chrome.storage.local.set(cfg);
 }
 

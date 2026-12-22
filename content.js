@@ -98,7 +98,7 @@
   }
 
   function lerTicket() {
-    const vazio = { numero: "", titulo: "", organizacao: "", contato: "", descricao: "", achouTicket: false };
+    const vazio = { numero: "", titulo: "", organizacao: "", contato: "", descricao: "", pagina: "", achouTicket: false };
     const c = cabecalho();
     if (!c) return vazio;
     const campo = (rotulo) => {
@@ -124,6 +124,7 @@
       contato: linha1(campo("Nome de contato")),
       descricao: campo("Descrição").split("\n").map((s) => s.trim())
         .filter((s) => s && !/^Embedded-image/i.test(s)).join("\n"),
+      pagina: lerPagina(),
       achouTicket: true
     };
   }
@@ -207,7 +208,7 @@
     try {
       ia = await chrome.runtime.sendMessage({
         type: "ia",
-        ticket: { ...t, descricao: semSenha(t.descricao), tratativa: semSenha(t.tratativa), pagina: lerPagina() }
+        ticket: { ...t, descricao: semSenha(t.descricao), tratativa: semSenha(t.tratativa) }
       });
     } catch (_) {}
     ia = ia || { ok: false, erro: "a extensão foi atualizada. Recarregue a página do ticket" };
@@ -228,7 +229,7 @@
   const editoresVisiveis = (seletor) => todos(seletor).filter(visivel);
 
   function botaoPorTexto(re) {
-    return todos("button,a,input[type=button],input[type=submit],[role=button]")
+    return todos("button,a,input[type=button],input[type=submit],[role=button],[role=tab]")
       .find((b) => visivel(b) && re.test((b.innerText || b.value || "").trim().replace(/\s+/g, " ")));
   }
 
@@ -254,6 +255,64 @@
       el.innerHTML = texto.split("\n").map((l) => "<p>" + (l ? esc(l) : "<br>") + "</p>").join("");
       el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: texto }));
     }
+  }
+
+  // =================== apontamento ===================
+  const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+  // Clica em um link/botão pelo texto; se não for um link, clica no próprio texto.
+  function clicarTexto(re, rotulo) {
+    const b = botaoPorTexto(re) || raizes().flatMap((r) => acharTextos(rotulo, r)).map((n) => n.parentElement)[0];
+    if (b) b.click();
+    return !!b;
+  }
+
+  // Janela "Adicionar apontamento #123": localizada pelo rótulo "O que eu fiz?".
+  function janelaApontamento() {
+    for (const r of raizes()) {
+      for (const no of acharTextos("O que eu fiz?", r)) {
+        for (let el = no.parentElement; el; el = el.parentElement) {
+          const m = (el.innerText || "").match(/Adicionar apontamento\s*#(\d+)/i);
+          if (m && el.querySelector("select")) return { el, numero: m[1] };
+        }
+      }
+    }
+    return null;
+  }
+
+  function campoApos(janela, rotulo) {
+    const no = acharTextos(rotulo, janela)[0];
+    return no && [...janela.querySelectorAll("input:not([type=hidden]),textarea,select")]
+      .find((c) => visivel(c) && no.compareDocumentPosition(c) & 4);
+  }
+
+  function escrever(campo, valor) {
+    campo.focus();
+    const proto = { TEXTAREA: HTMLTextAreaElement, SELECT: HTMLSelectElement }[campo.tagName] || HTMLInputElement;
+    Object.getOwnPropertyDescriptor(proto.prototype, "value").set.call(campo, valor);
+    ["input", "change"].forEach((t) => campo.dispatchEvent(new Event(t, { bubbles: true })));
+    campo.blur();
+  }
+
+  // Início da ligação + duração, arredondando o minuto para cima: 11:40 + 07:03 = 11:48.
+  function fimDaLigacao(c) {
+    const [h, m] = c.inicio.split(":").map(Number);
+    const fim = Math.min(h * 60 + m + Math.max(1, Math.ceil(c.segundos / 60)), 23 * 60 + 59);
+    return String(Math.floor(fim / 60)).padStart(2, "0") + ":" + String(fim % 60).padStart(2, "0");
+  }
+
+  // Liga a ligação ao ticket pelo nome do contato/organização; sem nome parecido, usa a mais recente.
+  function escolherChamada(lista, t) {
+    const COMUNS = new Set(["comercio", "industria", "matriz", "filial", "centro", "ltda", "eireli", "loja", "casa", "auto", "materiais", "construcao", "distribuidora", "fabricacao"]);
+    const palavras = (s) => new Set((s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter((p) => p.length > 3 && !COMUNS.has(p)));
+    const contato = palavras(t.contato), org = palavras(t.organizacao);
+    let melhor = 0, nota = 0;
+    lista.forEach((c, i) => {
+      let n = 0;
+      palavras(c.nome).forEach((p) => (n += org.has(p) ? 2 : contato.has(p) ? 1 : 0));
+      if (n > nota) { nota = n; melhor = i; }
+    });
+    return { i: melhor, combinou: nota > 0 };
   }
 
   // =================== etapas do ticket ===================
@@ -299,9 +358,13 @@
       <div class="bd" id="bd">
         <div class="st" id="st">Lendo o ticket...</div>
         <div class="tk" id="tk"></div>
+        <div id="blocoLig" hidden>
+          <div class="lbl">Ligação do apontamento (GoTo)</div>
+          <select id="lig"></select>
+        </div>
         <div class="lbl">Tratativa para o público (opcional)</div>
         <select id="frases"><option value="">Frases rápidas...</option></select>
-        <div class="row"><button id="bPriv">Gerar de novo</button><button id="bPub">Abrir público agora</button></div>
+        <div class="row"><button id="bPriv">Gerar de novo</button><button id="bPub">Abrir público</button></div>
         <details>
           <summary>Ver/editar textos e etapas</summary>
           <textarea id="trat" rows="2" placeholder="o que foi feito (opcional)"></textarea>
@@ -326,11 +389,14 @@
   let fase = "";          // "privado" -> aguardando envio do privado; "publico" -> feito
   let editor = { el: null, tipo: "" }; // último editor que a extensão abriu
   let aviso = "";
+  let chamadas = [];
+  let textoApontado = ""; // o que a extensão escreveu em "O que eu fiz?"
   let ocupado = false;
   let pubEditado = false;
   let monitor = null;
 
   const idTicket = (t) => [t.organizacao, t.contato, t.descricao].join("|");
+  const numeroConfere = (j) => !!ticket && !!ticket.numero && j.numero === ticket.numero;
   const mesmoTicket = () => !!ticket && idTicket(lerTicket()) === idTicket(ticket);
 
   // Clique no H com o painel já criado: gera de novo, a não ser que já esteja gerando
@@ -339,7 +405,8 @@
     clicar: () => {
       host.hidden = false;
       const esperandoEnvio = fase === "privado" && mesmoTicket() && editor.el && editor.el.isConnected && visivel(editor.el);
-      if (!ocupado && !esperandoEnvio) iniciar();
+      const j = fase === "apontamento" && janelaApontamento();
+      if (!ocupado && !esperandoEnvio && !(j && numeroConfere(j))) iniciar();
     }
   };
   $("min").onclick = () => {
@@ -378,13 +445,97 @@
     return true;
   }
 
+  // O ticket pode estar em outra aba interna (Apontamentos, Histórico...).
+  async function irParaDados() {
+    if (cabecalho()) return;
+    if (clicarTexto(/^Dados$/i, "Dados")) await esperar(cabecalho, 5000);
+  }
+
+  async function buscarLigacoes() {
+    let r;
+    try { r = await chrome.runtime.sendMessage({ type: "chamadas" }); } catch (_) {}
+    chamadas = (r && r.chamadas) || [];
+    const sel = $("lig");
+    sel.textContent = "";
+    chamadas.forEach((c, i) => {
+      const o = document.createElement("option");
+      o.value = String(i);
+      o.textContent = `${c.inicio} às ${fimDaLigacao(c)} · ${c.nome}`;
+      sel.appendChild(o);
+    });
+    $("blocoLig").hidden = !chamadas.length;
+    if (!chamadas.length) return { erro: (r && r.erro) || "não consegui ler o GoTo" };
+    const e = escolherChamada(chamadas, ticket);
+    sel.value = String(e.i);
+    return { chamada: chamadas[e.i], combinou: e.combinou };
+  }
+
+  // Coloca início e término na janela aberta. Devolve false se os campos não aceitarem.
+  async function porHorario(janela, c) {
+    if (!campoApos(janela, "Início")) { clicarTexto(/^Intervalo de tempo$/i, "Intervalo de tempo"); await espera(300); }
+    const ini = campoApos(janela, "Início"), fim = campoApos(janela, "Término");
+    if (!ini || !fim) return false;
+    escrever(ini, c.inicio);
+    escrever(fim, fimDaLigacao(c));
+    await espera(200);
+    return ini.value.slice(0, 5) === c.inicio && fim.value.slice(0, 5) === fimDaLigacao(c);
+  }
+
+  async function apontar(cfg, lig) {
+    let j = janelaApontamento();
+    if (!j) {
+      st("Abrindo o apontamento...");
+      const RE_ADD = /^\+?\s*Adicionar apontamento$/i;
+      if (!clicarTexto(/^Apontamentos(\s*\d+)?$/i, "Apontamentos")) return st(aviso + "Não achei a aba Apontamentos. Use Copiar ou o Diagnóstico.");
+      if (!(await esperar(() => botaoPorTexto(RE_ADD), 6000))) return st(aviso + "Não achei \"Adicionar apontamento\". Use Copiar ou o Diagnóstico.");
+      botaoPorTexto(RE_ADD).click();
+      j = await esperar(janelaApontamento, 6000);
+      if (!j) return st(aviso + "A janela de apontamento não abriu. Use Copiar ou o Diagnóstico.");
+      await espera(400); // deixa o Acelerato preencher os valores iniciais
+    }
+    if (ticket.numero && j.numero !== ticket.numero) return st("A janela aberta é do ticket #" + j.numero + ". Feche ela e clique no H de novo.");
+
+    const oque = campoApos(j.el, "O que eu fiz?");
+    if (!oque) return st(aviso + "Não achei o campo \"O que eu fiz?\". Use Copiar.");
+    if (oque.value.trim() && oque.value !== textoApontado) return st("\"O que eu fiz?\" já tem um texto seu, então não mexi. Apague ele e clique em Gerar de novo.");
+    const faltou = [];
+    let texto = umaLinha($("priv").value);
+    if (oque.maxLength > 0 && texto.length > oque.maxLength) {
+      texto = texto.slice(0, oque.maxLength).replace(/\s+\S*$/, "");
+      faltou.push("o texto foi cortado porque o campo aceita só " + oque.maxLength + " letras");
+    }
+    escrever(oque, texto);
+    textoApontado = oque.value;
+
+    const tipo = campoApos(j.el, "Tipo de apontamento");
+    const op = tipo && tipo.options && [...tipo.options].find((o) => normal(o.textContent) === normal(cfg.tipoApontamento));
+    if (op) escrever(tipo, op.value); else faltou.push("escolha o tipo de apontamento");
+
+    if (!lig.chamada) faltou.push("preencha o horário, porque " + lig.erro);
+    else if (!(await porHorario(j.el, lig.chamada))) faltou.push("confira o horário, o campo não aceitou o preenchimento");
+    else if (!lig.combinou) faltou.push("confira a ligação: nenhuma tem o nome deste cliente, usei a mais recente");
+
+    fase = "apontamento";
+    st(aviso + "Apontamento preenchido. " + (faltou.length ? "⚠ Atenção: " + faltou.join("; ") + ". " : "") +
+      "Revise, clique em Salvar e escolha o comentário PRIVADO. Depois clique em \"Abrir público\".");
+  }
+
   async function iniciar() {
     if (ocupado) return;
     ocupado = true;
     clearInterval(monitor);
     try {
       const cfg = await config();
-      const lido = lerTicket();
+      const janela = janelaApontamento();
+      let lido;
+      if (janela) {
+        // Com a janela de apontamento aberta, a aba "Dados" está escondida: reaproveita o que já foi lido.
+        if (!numeroConfere(janela)) return st("Feche a janela de apontamento e clique no H de novo.");
+        lido = { ...ticket };
+      } else {
+        await irParaDados();
+        lido = lerTicket();
+      }
       // Ticket novo: não carrega a tratativa do anterior.
       if (ticket && idTicket(ticket) !== idTicket(lido)) $("trat").value = "";
       ticket = lido;
@@ -402,11 +553,14 @@
         return;
       }
       st("Lendo o ticket e escrevendo os comentários (pode levar até 25 segundos)...");
-      const r = await gerar(ticket, cfg);
+      const porApontamento = cfg.privadoVia !== "comentario";
+      const [r, lig] = await Promise.all([gerar(ticket, cfg), porApontamento ? buscarLigacoes() : null]);
       $("priv").value = r.privado;
       $("pub").value = r.publico;
       aviso = r.aviso;
-      if (!mesmoTicket()) { st("Você mudou de ticket enquanto eu escrevia. Clique no H de novo."); return; }
+      const j = janelaApontamento();
+      if (j ? !numeroConfere(j) : !mesmoTicket()) { st("Você mudou de ticket enquanto eu escrevia. Clique no H de novo."); return; }
+      if (porApontamento) return await apontar(cfg, lig);
       if (!(await colocar("privado"))) return;
       fase = "privado";
       st(aviso + "Comentário PRIVADO preenchido. Revise e clique em Enviar: o público abre sozinho em seguida.");
@@ -428,7 +582,7 @@
       await new Promise((ok) => setTimeout(ok, 800)); // deixa a tela atualizar
       if (fase !== "privado") return;
       // O editor também some ao trocar de aba: nesse caso não abre nada no outro ticket.
-      if (!(await esperar(mesmoTicket, 5000))) { fase = ""; return st("Você saiu do ticket. Volte nele e clique em \"Abrir público agora\"."); }
+      if (!(await esperar(mesmoTicket, 5000))) { fase = ""; return st("Você saiu do ticket. Volte nele e clique em \"Abrir público\"."); }
       await abrirPublico();
     }, 500);
   }
@@ -436,9 +590,11 @@
   async function abrirPublico() {
     if (ocupado) return;
     if (!ticket || !$("pub").value) return st("Gere os textos primeiro.");
-    if (!mesmoTicket()) return st("Este não é o ticket dos textos gerados. Clique no H para gerar os deste.");
+    if (janelaApontamento()) return st("Salve ou feche o apontamento antes de abrir o público.");
     ocupado = true;
     try {
+      await irParaDados();
+      if (!mesmoTicket()) return st("Este não é o ticket dos textos gerados. Clique no H para gerar os deste.");
       const trat = $("trat").value.trim();
       if (!pubEditado && trat) $("pub").value = aplicarModelo((await config()).modeloPublico, { ...ticket, tratativa: trat });
       if (!(await colocar("publico"))) return;
@@ -451,6 +607,12 @@
   }
 
   // ---------- ações do painel ----------
+  $("lig").onchange = async () => {
+    const c = chamadas[Number($("lig").value)];
+    const j = janelaApontamento();
+    if (!c || !j || !numeroConfere(j)) return st("Abra o apontamento deste ticket para trocar o horário.");
+    st((await porHorario(j.el, c)) ? "Horário trocado: " + c.inicio + " às " + fimDaLigacao(c) + "." : "O campo não aceitou o horário. Preencha à mão.");
+  };
   $("bPriv").onclick = () => iniciar();
   $("bPub").onclick = () => abrirPublico();
   $("pub").oninput = () => (pubEditado = true);
@@ -466,7 +628,7 @@
       if (!ticket) return;
       ticket.tratativa = v;
       $("pub").value = aplicarModelo(cfg.modeloPublico, ticket);
-      st(fase === "privado" ? "Tratativa escolhida. Envie o privado: o público já vai com ela." : "Tratativa escolhida. Clique em \"Abrir público agora\" para usar.");
+      st(fase === "privado" ? "Tratativa escolhida. Envie o privado: o público já vai com ela." : "Tratativa escolhida. Clique em \"Abrir público\" para usar.");
     });
   };
 

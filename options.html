@@ -4,7 +4,7 @@
 <style>
   body { font: 14px system-ui, sans-serif; max-width: 620px; margin: 24px auto; color: #222; }
   label { display: block; margin: 16px 0 4px; font-weight: 600; }
-  input, textarea { width: 100%; padding: 7px; box-sizing: border-box; font: 13px system-ui; }
+  input, textarea, select { width: 100%; padding: 7px; box-sizing: border-box; font: 13px system-ui; }
   small { color: #666; }
   code { background: #f2f2f2; padding: 0 3px; }
   pre { white-space: pre-wrap; background: #f6f7f9; padding: 8px; font: 13px system-ui; }
@@ -23,6 +23,16 @@ Sem ela, nada sai do computador e a extensão usa os modelos fixos abaixo.</smal
 
 <label>Modelo da IA</label>
 <input id="modeloIA">
+
+<label>Onde lançar o texto PRIVADO</label>
+<select id="privadoVia">
+  <option value="apontamento">Em um apontamento, com o horário da ligação do GoTo</option>
+  <option value="comentario">Em um comentário privado comum</option>
+</select>
+<small>Para o horário, deixe o GoTo aberto na lista de Chamadas (app.goto.com). A extensão só lê a lista; as ligações não são enviadas à IA.</small>
+
+<label>Tipo de apontamento</label>
+<input id="tipoApontamento">
 
 <label>Modelo do comentário PRIVADO (usado sem IA)</label>
 <textarea id="modeloPrivado" rows="4"></textarea>

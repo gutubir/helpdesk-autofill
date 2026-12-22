@@ -13,6 +13,8 @@ self.HD_DEFAULTS = {
     "Feito acesso remoto e ajustado o cadastro.\n" +
     "Tiradas as dúvidas do cliente sobre o processo.",
   modeloIA: "openai/gpt-oss-120b",
+  privadoVia: "apontamento", // ou "comentario"
+  tipoApontamento: "Suporte",
   selPrivado: "",
   selPublico: ""
 };

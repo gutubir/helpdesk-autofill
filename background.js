@@ -100,8 +100,71 @@ async function gerarComIA(t) {
   }
 }
 
+// =================== ligações do GoTo ===================
+// Roda dentro da aba do GoTo e lê a lista de Chamadas de hoje. Só leitura.
+function lerChamadasDaTela() {
+  const sombra = (el) => {
+    if (el.shadowRoot) return el.shadowRoot;
+    if (!el.localName.includes("-")) return null;
+    try { return chrome.dom.openOrClosedShadowRoot(el); } catch (_) { return null; }
+  };
+  const textos = (no, out = []) => {
+    if (no.nodeType === 3) { if (no.data.trim()) out.push(no); return out; }
+    if (no.nodeType === 1 && /^(script|style|noscript)$/.test(no.localName)) return out;
+    const s = no.nodeType === 1 && sombra(no);
+    if (s) textos(s, out);
+    no.childNodes.forEach((f) => textos(f, out));
+    return out;
+  };
+  const texto = (el) => textos(el).map((n) => n.data.trim()).join("\n");
+  const HORA = /^\d{1,2}:\d{2}$/;
+  const FALADA = /Chamada\s+(?:recebida|realizada)\s*[-–—]\s*((?:\d+:)?\d{1,2}:\d{2})/i;
+  const OUTRO_DIA = /^(ontem|anteontem|(segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo)\b.*|\d{1,2} de .+|\d{1,2}\/\d{1,2}(\/\d+)?)$/i;
+
+  const nos = textos(document.body);
+  const hoje = nos.findIndex((n) => /^hoje$/i.test(n.data.trim()));
+  if (hoje < 0) return { achouLista: false, chamadas: [] };
+  const chamadas = [];
+  for (const n of nos.slice(hoje + 1)) {
+    if (OUTRO_DIA.test(n.data.trim())) break;
+    if (!/^Chamada\s+(recebida|realizada)/i.test(n.data.trim())) continue;
+    // Sobe até a linha inteira da ligação: a que já tem duração e horário, mas uma ligação só.
+    for (let el = n.parentNode, i = 0; el && i < 12; el = el.parentNode || el.host, i++) {
+      const t = texto(el);
+      if ((t.match(/Chamada\s+(recebida|realizada|perdida)/gi) || []).length > 1) break;
+      const f = t.match(FALADA);
+      if (!f) continue;
+      const linhas = t.replace(FALADA, "").split("\n").map((l) => l.trim()).filter(Boolean);
+      const inicio = linhas.find((l) => HORA.test(l));
+      if (!inicio) continue;
+      const nome = linhas.find((l) => l.length > 2 && !HORA.test(l) && /\p{L}{2}/u.test(l)) || linhas.find((l) => /\d{6}/.test(l.replace(/\D/g, ""))) || "Sem nome";
+      const seg = f[1].split(":").reduce((a, x) => a * 60 + Number(x), 0);
+      chamadas.push({ nome, inicio: inicio.padStart(5, "0"), duracao: f[1], segundos: seg });
+      break;
+    }
+  }
+  return { achouLista: true, chamadas };
+}
+
+async function lerChamadas() {
+  const abas = await chrome.tabs.query({ url: "https://app.goto.com/*" });
+  if (!abas.length) return { erro: "o GoTo não está aberto" };
+  let lista = false;
+  for (const aba of abas) {
+    const res = await chrome.scripting.executeScript({ target: { tabId: aba.id }, func: lerChamadasDaTela }).catch(() => []);
+    const r = res[0] && res[0].result;
+    if (r && r.chamadas.length) return { chamadas: r.chamadas.slice(0, 30) };
+    lista = lista || !!(r && r.achouLista);
+  }
+  return { erro: lista ? "não há ligação atendida hoje no GoTo" : "não achei a lista de Chamadas no GoTo (abra Ligações > Chamadas e role até o topo)" };
+}
+
 chrome.runtime.onMessage.addListener((msg, _remetente, responder) => {
   if (!msg) return;
+  if (msg.type === "chamadas") {
+    lerChamadas().then(responder, () => responder({ erro: "não consegui ler o GoTo" }));
+    return true;
+  }
   if (msg.type === "opcoes") chrome.runtime.openOptionsPage();
   if (msg.type === "ia") {
     gerarComIA(msg.ticket).then(responder, () => responder({ ok: false, erro: "falha inesperada na IA" }));

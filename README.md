@@ -2,8 +2,8 @@
 
 Extensão de navegador (Chrome/Edge) para o helpdesk no Acelerato. Lê o ticket aberto na tela e preenche os comentários sozinha.
 
-- Abre o **comentário privado** com um resumo escrito por IA a partir da página do ticket.
-- Depois que o privado é enviado, abre o **comentário público** no padrão "Bom dia! / Conforme atendimento, ... / Atte.".
+- Abre um **apontamento** com um resumo escrito por IA e o horário da ligação lido na lista de Chamadas do GoTo.
+- Em seguida, pelo botão "Abrir público", preenche o **comentário público** no padrão "Bom dia! / Conforme atendimento, ... / Atte.".
 - O envio é sempre manual: nada é enviado sem o seu clique.
 - Usa a IA da Groq, com chave do plano gratuito. Sem chave, usa modelos fixos de texto.
 - Com a IA ligada, o texto do ticket é enviado à Groq quando você clica no H.
@@ -30,7 +30,7 @@ Com o ticket aberto, clique no **H** (ou use `Alt+Shift+H`). Detalhes em [LEIA-M
 | Arquivo | Função |
 |---|---|
 | `manifest.json` | Configuração da extensão (Manifest V3) |
-| `background.js` | Injeta o painel na aba e chama a IA (instruções da IA ficam aqui) |
+| `background.js` | Injeta o painel, chama a IA (instruções ficam aqui) e lê as ligações do GoTo |
 | `content.js` | Lê o ticket, monta os textos e preenche os editores do Acelerato |
 | `defaults.js` | Modelos padrão dos comentários e frases rápidas |
 | `options.html` / `options.js` | Página de opções (chave da IA, modelos, frases) |
