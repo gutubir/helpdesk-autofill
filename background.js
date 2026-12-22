@@ -1,6 +1,6 @@
 // Clique no ícone (ou Alt+Shift+H): com o token do Acelerato configurado, abre a tela de atendimento;
 // sem ele, abre o painel antigo na aba atual.
-importScripts("defaults.js");
+importScripts("defaults.js", "goto.js");
 
 // Normalmente o painel fica na página principal, que enxerga os iframes do mesmo site.
 // Se o ticket estiver em um iframe de outro endereço do Acelerato, o painel abre dentro dele.
@@ -194,7 +194,20 @@ function lerChamadasDaTela() {
   return { achouLista: true, chamadas };
 }
 
+// Usa a API do GoTo, se configurada. Se ela falhar, lê a tela do GoTo aberta.
 async function lerChamadas() {
+  let erro = "";
+  try {
+    const chamadas = await Goto.chamadas();
+    if (chamadas && chamadas.length) return { chamadas };
+    if (chamadas) erro = "não há ligação atendida hoje no GoTo";
+  } catch (e) { erro = e.message; }
+  const r = await lerChamadasDaAba();
+  if (!erro) return r;
+  return r.chamadas ? { ...r, aviso: "Usei a tela do GoTo, porque pela API " + erro + "." } : { erro };
+}
+
+async function lerChamadasDaAba() {
   const abas = await chrome.tabs.query({ url: "https://app.goto.com/*" });
   if (!abas.length) return { erro: "o GoTo não está aberto" };
   let lista = false;
@@ -211,6 +224,10 @@ chrome.runtime.onMessage.addListener((msg, _remetente, responder) => {
   if (!msg) return;
   if (msg.type === "chamadas") {
     lerChamadas().then(responder, () => responder({ erro: "não consegui ler o GoTo" }));
+    return true;
+  }
+  if (msg.type === "testarGoto") {
+    Goto.chamadas().then((chamadas) => responder({ chamadas }), (e) => responder({ erro: e.message }));
     return true;
   }
   if (msg.type === "opcoes") chrome.runtime.openOptionsPage();

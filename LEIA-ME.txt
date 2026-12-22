@@ -1,4 +1,4 @@
-HELPDESK AUTOFILL 6.0 - ticket e comentários escritos por IA, nada é gravado sem o seu clique
+HELPDESK AUTOFILL 6.3 - ticket e comentários escritos por IA, nada é gravado sem o seu clique
 
 INSTALAR (Chrome ou Edge)
 1. Deixe esta pasta em um lugar fixo do computador.
@@ -19,7 +19,15 @@ LIGAR O ACELERATO (uma vez só)
 2. Clique em "Salvar e testar o Acelerato". O teste só consulta, não grava nada.
 O token vale como senha: não mande por mensagem nem em print.
 
-USAR - com o GoTo aberto em Ligações > Chamadas
+LIGAR O GOTO (uma vez só)
+1. Em Opções, preencha o token pessoal, o Client ID e o Client Secret do GoTo.
+   Token e client precisam do escopo GoTo Connect (cr.v1.read), e o client
+   precisa de "Personal Access Token" ativo em Grant types.
+2. Clique em "Salvar e testar o GoTo". Só lê as ligações de hoje.
+Os três códigos valem como senha. Sem eles, deixe o GoTo aberto em
+Ligações > Chamadas: a extensão lê a hora e a duração na tela.
+
+USAR
 1. Clique no "H" (ou Alt+Shift+H). Abre a janela "Novo atendimento".
    Se um ticket estiver aberto na tela, ela já vem com o número dele.
 2. Confira a ligação. Se não aparecer, digite a hora e a duração.

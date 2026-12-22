@@ -27,6 +27,9 @@ function horario() {
   const d = $("duracao").value.trim().match(/^(?:(\d+):)?(\d{1,3}):([0-5]\d)$/);
   if (!h || !d) return null;
   const seg = Number(d[1] || 0) * 3600 + Number(d[2]) * 60 + Number(d[3]);
+  // Pela API do GoTo, o horário em que a ligação terminou já vem pronto.
+  const c = chamadas[$("ligacao").value];
+  if (c && c.fim > c.inicio && c.inicio === $("hora").value.trim() && c.duracao === $("duracao").value.trim()) return { inicio: c.inicio, termino: c.fim };
   // Arredonda o minuto para cima: 11:51 + 06:31 = 11:58.
   const ini = Number(h[1]) * 60 + Number(h[2]);
   const fim = Math.min(ini + Math.max(1, Math.ceil(seg / 60)), 23 * 60 + 59);
@@ -54,7 +57,7 @@ async function lerLigacoes() {
   $("ligacao").textContent = "";
   chamadas.forEach((c, i) => $("ligacao").add(new Option(`${c.inicio} · ${c.duracao} · ${c.nome}`, i)));
   $("ligacao").add(new Option("Digitar à mão", ""));
-  $("notaLig").textContent = chamadas.length ? "" : "Não li a ligação: " + ((r && r.erro) || "não consegui ler o GoTo") + ". Digite a hora e a duração.";
+  $("notaLig").textContent = chamadas.length ? r.aviso || "" : "Não li a ligação: " + ((r && r.erro) || "não consegui ler o GoTo") + ". Digite a hora e a duração.";
   if (chamadas.length) { $("ligacao").value = "0"; usarLigacao(); }
 }
 

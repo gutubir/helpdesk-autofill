@@ -1,10 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Helpdesk Autofill",
-  "version": "6.2.0",
+  "version": "6.3.0",
   "description": "Cria o ticket e os comentários interno e público do atendimento, com textos de IA para você revisar.",
   "permissions": ["storage", "activeTab", "scripting", "clipboardWrite"],
-  "host_permissions": ["https://api.groq.com/*", "https://*.acelerato.com/*", "https://app.goto.com/*"],
+  "host_permissions": ["https://api.groq.com/*", "https://*.acelerato.com/*", "https://app.goto.com/*",
+    "https://authentication.logmeininc.com/*", "https://api.goto.com/*", "https://api.getgo.com/*"],
   "background": { "service_worker": "background.js" },
   "action": { "default_title": "Helpdesk Autofill (Alt+Shift+H)" },
   "commands": {
