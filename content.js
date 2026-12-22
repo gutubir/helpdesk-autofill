@@ -2,61 +2,129 @@
 // quando você envia o privado, abre o PÚBLICO já preenchido.
 // Os textos são escritos por IA (chave em Opções); sem chave, usa um modelo fixo. Nada é enviado sozinho: o clique em Enviar continua sendo seu.
 (() => {
-  if (window.top !== window) return;
   if (window.__hdAutofill) { window.__hdAutofill.clicar(); return; }
 
   const DEFAULTS = self.HD_DEFAULTS;
   const LABELS = ["Organização", "Categoria", "Tipo de Ticket", "Tipo de Prioridade", "Origem", "Nome de contato", "Descrição"];
 
-  const visivel = (el) => el && el.offsetWidth * el.offsetHeight > 0;
+  // =================== onde o ticket está ===================
+  // O Acelerato pode mostrar o ticket dentro de iframes ou componentes (shadow DOM), um por aba.
+  // raizes() devolve todos os documentos acessíveis que estão visíveis agora.
+  const ID_PAINEL = "hd-autofill-host";
+  function sombra(el) {
+    if (el.shadowRoot) return el.shadowRoot;
+    if (!el.localName.includes("-")) return null;
+    try { return chrome.dom.openOrClosedShadowRoot(el); } catch (_) { return null; }
+  }
+  function frameVisivel(f) {
+    const r = f.getBoundingClientRect();
+    const w = f.ownerDocument.defaultView;
+    return r.width > 1 && r.height > 1 && r.right > 0 && r.left < w.innerWidth && w.getComputedStyle(f).visibility !== "hidden";
+  }
+  function raizes(raiz = document, out = []) {
+    out.push(raiz);
+    raiz.querySelectorAll("*").forEach((el) => {
+      if (el.id === ID_PAINEL) return;
+      if (el.localName === "iframe" || el.localName === "frame") {
+        try { if (el.contentDocument && el.contentDocument.body && frameVisivel(el)) raizes(el.contentDocument, out); } catch (_) {}
+        return;
+      }
+      const s = sombra(el);
+      if (s) raizes(s, out);
+    });
+    return out;
+  }
+  const todos = (seletor) => raizes().flatMap((r) => [...r.querySelectorAll(seletor)]).filter((el) => el.id !== ID_PAINEL);
+  const visivel = (el) => !!el && el.offsetWidth * el.offsetHeight > 0 && el.ownerDocument.defaultView.getComputedStyle(el).visibility !== "hidden";
 
   // =================== leitura do ticket ===================
-  // Só lê o que está visível: o Acelerato pode manter outros tickets abertos em abas escondidas.
-  function byLabel(label) {
-    const els = [...document.querySelectorAll("label,span,div,dt,th,b,strong,p,td")].filter(
-      (e) => e.children.length === 0 && e.textContent.trim() === label && visivel(e)
-    );
-    for (const e of els) {
-      const n = e.nextElementSibling;
-      if (n && n.innerText && n.innerText.trim()) return n.innerText.trim();
-      const p = e.parentElement;
-      if (p) {
-        let t = p.innerText.replace(label, "").trim();
-        t = t.split(/\n(?:Anexos|Assistente IA)\b/)[0].trim();
-        if (t && !LABELS.includes(t.split("\n")[0].trim())) return t;
+  const normal = (s) => (s || "").normalize("NFC").replace(/\s+/g, " ").trim().replace(/\s*[:*]+$/, "").toLowerCase();
+  const PARADAS = new Set([...LABELS, "Anexos", "Assistente IA", "Comentários do Ticket"].map(normal));
+
+  // Textos visíveis da página iguais a `rotulo`, em qualquer tipo de elemento.
+  function acharTextos(rotulo, raiz) {
+    const alvo = normal(rotulo);
+    const doc = raiz.ownerDocument || raiz;
+    const w = doc.createTreeWalker(raiz.body || raiz, 4 /* textos */);
+    const out = [];
+    while (w.nextNode()) {
+      if (normal(w.currentNode.data) !== alvo) continue;
+      const r = doc.createRange();
+      r.selectNodeContents(w.currentNode);
+      if (r.getClientRects().length) out.push(w.currentNode);
+    }
+    return out;
+  }
+
+  function cabecalho() {
+    for (const raiz of raizes()) {
+      const no = acharTextos("Dados do Ticket", raiz)[0];
+      if (no) return { raiz, no };
+    }
+    return null;
+  }
+
+  // Valor que vem depois do rótulo, parando no próximo rótulo conhecido.
+  function valorDepois(no) {
+    for (let n = no, i = 0; n && n.parentNode && i < 7; n = n.parentNode, i++) {
+      const linhas = [];
+      let parou = false;
+      for (let s = n.nextSibling; s && !parou; s = s.nextSibling) {
+        const t = s.nodeType === 3 ? s.data : s.nodeType === 1 ? s.innerText || "" : "";
+        for (const l of t.split("\n")) {
+          if (PARADAS.has(normal(l))) { parou = true; break; }
+          linhas.push(l.trim());
+        }
       }
+      const v = linhas.join("\n").trim();
+      if (/[\p{L}\p{N}]/u.test(v)) return v;
+      if (parou) return "";
     }
     return "";
   }
 
-  // Texto do ticket inteiro (dados, descrição e comentários), sem menus nem as outras abas.
-  function lerPagina() {
-    const titulo = (re) => [...document.querySelectorAll("h1,h2,h3,h4,h5,div,span,a,strong,b,label,p")]
-      .find((e) => e.children.length === 0 && re.test(e.textContent.trim()) && visivel(e));
-    const a = titulo(/^Dados do Ticket$/i);
-    const b = titulo(/^Coment[aá]rios do Ticket$/i);
-    let raiz = a;
-    while (raiz && b && !raiz.contains(b)) raiz = raiz.parentElement;
-    const txt = ((a && b && raiz) || document.body).innerText || "";
-    return semSenha(txt.replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim()).slice(0, 9000);
-  }
   // Não manda para a IA valores do tipo "senha: xyz".
   const semSenha = (s) => (s || "").replace(/\b(senha|password|pwd)(\s*[:=]\s*)\S+/gi, "$1$2[oculta]");
 
+  // Texto do ticket inteiro (dados, descrição e comentários), sem menus nem as outras abas.
+  function lerPagina() {
+    const c = cabecalho();
+    if (!c) return "";
+    const b = acharTextos("Comentários do Ticket", c.raiz)[0];
+    let el = c.no.parentElement;
+    while (b && el && el.parentElement && !el.contains(b)) el = el.parentElement;
+    const txt = (el && el.innerText) || "";
+    return semSenha(txt.replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim()).slice(0, 9000);
+  }
+
   function lerTicket() {
-    const body = document.body.innerText || "";
-    const m = body.match(/#(\d+)\s*-\s*([^\n]+)/) ;
-    const descricao = byLabel("Descrição")
-      .split("\n")
-      .map((s) => s.trim())
-      .filter((s) => s && !/^Embedded-image/i.test(s) && !/^Anexos$/i.test(s))
-      .join("\n");
+    const vazio = { numero: "", titulo: "", organizacao: "", contato: "", descricao: "", achouTicket: false };
+    const c = cabecalho();
+    if (!c) return vazio;
+    const campo = (rotulo) => {
+      const no = acharTextos(rotulo, c.raiz).find((n) => c.no.compareDocumentPosition(n) & 4 /* depois do título */);
+      return no ? valorDepois(no) : "";
+    };
+    const linha1 = (s) => s.split("\n").map((l) => l.trim()).filter(Boolean)[0] || "";
+    // "#117494 - Título": o mais próximo acima de "Dados do Ticket".
+    const RE_TITULO = /#(\d+)\s*[-–]\s*([^\n]+)/g;
+    let m = null;
+    for (let el = c.no.parentElement; el && !m; el = el.parentElement) {
+      const antes = (el.innerText || "").split(/Dados do Ticket/i)[0];
+      m = [...antes.matchAll(RE_TITULO)].pop() || null;
+    }
+    if (!m && c.raiz.host) {
+      const txt = [...c.raiz.children].map((e) => e.innerText || "").join("\n").split(/Dados do Ticket/i)[0];
+      m = [...txt.matchAll(RE_TITULO)].pop() || null;
+    }
     return {
-      numero: m ? m[1] : (location.search.match(/ticketKey=(\d+)/) || [])[1] || "",
-      titulo: m && m[2] ? m[2].trim() : "",
-      organizacao: byLabel("Organização"),
-      contato: byLabel("Nome de contato"),
-      descricao
+      numero: m ? m[1] : "",
+      titulo: m ? m[2].trim() : "",
+      organizacao: linha1(campo("Organização")),
+      contato: linha1(campo("Nome de contato")),
+      descricao: campo("Descrição").split("\n").map((s) => s.trim())
+        .filter((s) => s && !/^Embedded-image/i.test(s)).join("\n"),
+      achouTicket: true
     };
   }
 
@@ -157,20 +225,10 @@
   }
 
   // =================== editor de comentário ===================
-  function docsAcessiveis() {
-    const docs = [document];
-    document.querySelectorAll("iframe").forEach((f) => {
-      try { if (f.contentDocument) docs.push(f.contentDocument); } catch (_) {}
-    });
-    return docs;
-  }
-  function editoresVisiveis(seletor) {
-    return docsAcessiveis().flatMap((d) => [...d.querySelectorAll(seletor)])
-      .filter((el) => visivel(el) && !el.closest("#hd-autofill-host"));
-  }
+  const editoresVisiveis = (seletor) => todos(seletor).filter(visivel);
 
   function botaoPorTexto(re) {
-    return [...document.querySelectorAll("button,a,input[type=button],[role=button]")]
+    return todos("button,a,input[type=button],input[type=submit],[role=button]")
       .find((b) => visivel(b) && re.test((b.innerText || b.value || "").trim().replace(/\s+/g, " ")));
   }
 
@@ -200,8 +258,8 @@
 
   // =================== etapas do ticket ===================
   function etapas() {
-    const leaf = [...document.querySelectorAll("a,li,div,span,button")].find(
-      (e) => e.children.length === 0 && /Aguardando Atendimento/i.test(e.textContent)
+    const leaf = todos("a,li,div,span,button").find(
+      (e) => e.children.length === 0 && visivel(e) && /Aguardando Atendimento/i.test(e.textContent)
     );
     if (!leaf) return [];
     let p = leaf;
@@ -215,7 +273,7 @@
 
   // =================== painel ===================
   const host = document.createElement("div");
-  host.id = "hd-autofill-host";
+  host.id = ID_PAINEL;
   host.style.cssText = "all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483647;";
   const root = host.attachShadow({ mode: "open" });
   root.innerHTML = `
@@ -334,7 +392,11 @@
       fase = aviso = $("priv").value = $("pub").value = "";
       pubEditado = false;
       $("tk").textContent = `#${ticket.numero || "?"} · ${ticket.organizacao || "organização?"} · ${ticket.contato || "contato?"}`;
-      if (!ticket.descricao) { st("Não encontrei a Descrição do ticket. Use o Diagnóstico."); return; }
+      if (!ticket.descricao) {
+        st((ticket.achouTicket ? "Achei o ticket, mas não a Descrição." : "Não encontrei \"Dados do Ticket\" nesta tela.") +
+          " Abra \"Ver/editar textos e etapas\", clique em Diagnóstico e envie o resultado para ajuste.");
+        return;
+      }
       if (editoresVisiveis(cfg.selPrivado || ".note-editable")[0] && !(editor.tipo === "privado" && visivel(editor.el))) {
         st("Já existe um comentário aberto. Envie ou cancele ele e clique no H de novo.");
         return;
@@ -408,10 +470,20 @@
     });
   };
 
+  async function copiar(texto) {
+    try { await navigator.clipboard.writeText(texto); return true; } catch (_) {}
+    const ta = document.createElement("textarea");
+    ta.value = texto;
+    root.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  }
+
   root.querySelectorAll("[data-copy]").forEach((b) => {
     b.onclick = async () => {
-      try { await navigator.clipboard.writeText($(b.dataset.copy).value); st("Copiado."); }
-      catch (_) { st("Não consegui copiar."); }
+      st((await copiar($(b.dataset.copy).value)) ? "Copiado." : "Não consegui copiar.");
     };
   });
 
@@ -424,13 +496,30 @@
   };
 
   $("diag").onclick = async () => {
-    const eds = [...document.querySelectorAll(".note-editable,[contenteditable='true'],textarea")]
-      .filter((el) => !el.closest("#hd-autofill-host"))
-      .map((el) => ({ tag: el.tagName, classe: String(el.className).slice(0, 80), visivel: visivel(el) }));
-    const botoes = [...document.querySelectorAll("button,a")].map((b) => umaLinha(b.innerText)).filter((t) => /coment/i.test(t));
-    const out = JSON.stringify({ ticket: lerTicket(), editores: eds, botoes, etapas: etapas().map((e) => e.nome) }, null, 1);
-    try { await navigator.clipboard.writeText(out); st("Diagnóstico copiado para a área de transferência."); }
-    catch (_) { console.log(out); st("Não consegui copiar; veja o console (F12)."); }
+    // Só a estrutura da tela: não copia textos do ticket.
+    const t = lerTicket();
+    const caminho = (no) => {
+      const p = [];
+      for (let e = no.parentElement; e && p.length < 6; e = e.parentElement) p.push(e.localName + (e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : ""));
+      return p.join(" < ");
+    };
+    const rs = raizes();
+    const out = JSON.stringify({
+      versao: chrome.runtime.getManifest().version,
+      leu: Object.fromEntries(Object.entries(t).map(([k, v]) => [k, typeof v === "string" ? v.length : v])),
+      raizes: rs.map((r) => (r === document ? "pagina" : r.host ? "shadow:" + r.host.localName : "iframe")),
+      iframes: todos("iframe,frame").map((f) => {
+        let acesso = false;
+        try { acesso = !!f.contentDocument; } catch (_) {}
+        return { classe: String(f.className).slice(0, 60), acesso, visivel: frameVisivel(f) };
+      }),
+      rotulos: ["Dados do Ticket", "Descrição", "Organização", "Comentários do Ticket"].map((l) => ({ l, onde: rs.flatMap((r) => acharTextos(l, r)).map(caminho) })),
+      editores: todos(".note-editable,[contenteditable='true'],textarea").map((el) => ({ tag: el.tagName, classe: String(el.className).slice(0, 80), visivel: visivel(el) })),
+      botoes: todos("button,a,[role=button]").filter(visivel).map((b) => umaLinha(b.innerText)).filter((x) => /^incluir coment/i.test(x)),
+      etapas: etapas().length
+    }, null, 1);
+    if (await copiar(out)) st("Diagnóstico copiado. Agora é só colar (Ctrl+V).");
+    else { console.log(out); st("Não consegui copiar; veja o console (F12)."); }
   };
 
   $("opt").onclick = () => chrome.runtime.sendMessage({ type: "opcoes" });

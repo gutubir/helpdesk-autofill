@@ -1,10 +1,25 @@
 // Clique no ícone (ou Alt+Shift+H) abre o painel só na aba atual.
 importScripts("defaults.js");
 
+// Normalmente o painel fica na página principal, que enxerga os iframes do mesmo site.
+// Se o ticket estiver em um iframe de outro endereço do Acelerato, o painel abre dentro dele.
+async function frameDoTicket(tabId) {
+  const res = await chrome.scripting.executeScript({
+    target: { tabId, allFrames: true },
+    func: () => {
+      let mesmoSite = true;
+      try { void window.top.document.body; } catch (_) { mesmoSite = false; }
+      return !mesmoSite && innerWidth > 1 && /Dados do Ticket/i.test(document.body ? document.body.innerText : "");
+    }
+  }).catch(() => []);
+  const f = res.find((r) => r.result);
+  return f ? f.frameId : 0;
+}
+
 chrome.action.onClicked.addListener(async (tab) => {
   if (!tab.id) return;
   try {
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["defaults.js", "content.js"] });
+    await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [await frameDoTicket(tab.id)] }, files: ["defaults.js", "content.js"] });
   } catch (e) {
     console.warn("Helpdesk Autofill: não foi possível abrir nesta página.", e);
   }

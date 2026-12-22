@@ -28,4 +28,4 @@ por cima dele.
 
 SE ALGO NÃO FUNCIONAR
 "Ver/editar textos e etapas" > Diagnóstico copia um relatório da tela.
-O relatório inclui a descrição do ticket: apague dados do cliente antes de enviar.
+O relatório tem só a estrutura da página, sem os textos do ticket.
