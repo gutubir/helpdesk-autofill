@@ -1,5 +1,21 @@
 // Lê as ligações de hoje pela API do GoTo Connect. Só leitura (escopo cr.v1.read).
 // Documentação: https://developer.goto.com/GoToConnect/#tag/Call-History
+// Roda na aba do GoTo e devolve só os números de conta que aparecem nela, nada mais.
+function contasNaPagina() {
+  const textos = [location.href, ...performance.getEntriesByType("resource").map((e) => e.name)];
+  for (const a of [localStorage, sessionStorage]) {
+    for (let i = 0; i < a.length; i++) textos.push(a.key(i) + "=" + a.getItem(a.key(i)));
+  }
+  const vezes = {};
+  for (const t of textos) {
+    for (const m of t.matchAll(/account_?(?:key|id)s?\W{1,8}(\d{6,20})(?!\d)|\/accounts?\/(\d{6,20})(?!\d)/gi)) {
+      const n = m[1] || m[2];
+      vezes[n] = (vezes[n] || 0) + 1;
+    }
+  }
+  return Object.keys(vezes).sort((a, b) => vezes[b] - vezes[a]);
+}
+
 const Goto = {
   async credenciais() {
     const g = await chrome.storage.local.get({ gotoToken: "", gotoClientId: "", gotoClientSecret: "", gotoConta: "" });
@@ -46,13 +62,17 @@ const Goto = {
     }
   },
 
-  // Número da conta da empresa, quando não foi preenchido em Opções.
-  async descobrirConta(g) {
+  // Possíveis números da conta da empresa: pela API ou, sem permissão para isso, na aba aberta do GoTo.
+  async contasPossiveis(g) {
     const r = await this.pedir(g, "https://api.getgo.com/admin/rest/v1/me").catch(() => null);
     const j = r && r.ok ? await r.json().catch(() => ({})) : {};
-    const conta = String(j.accountKey || ((j.accounts || [])[0] || {}).key || "");
-    if (conta) await chrome.storage.local.set({ gotoConta: conta });
-    return conta;
+    const contas = [j.accountKey, ...(j.accounts || []).map((a) => a.key)];
+    const abas = await chrome.tabs.query({ url: "https://app.goto.com/*" });
+    for (const aba of abas) {
+      const res = await chrome.scripting.executeScript({ target: { tabId: aba.id }, func: contasNaPagina }).catch(() => []);
+      contas.push(...((res[0] && res[0].result) || []));
+    }
+    return { contas: [...new Set(contas.filter(Boolean).map(String))].slice(0, 5), gotoAberto: abas.length > 0 };
   },
 
   // Ligações atendidas hoje, da mais nova para a mais antiga, ou null se não estiver configurado.
@@ -62,8 +82,8 @@ const Goto = {
     const agora = new Date();
     const iso = (d) => d.toISOString().replace(/\.\d+Z$/, "Z");
     const params = { startTime: iso(new Date(agora.getFullYear(), agora.getMonth(), agora.getDate())), endTime: iso(agora), pageSize: 100 };
-    let conta = g.gotoConta, itens = [], pagina = "", procurou = false;
-    for (let n = 0; n < 5; n++) {
+    let conta = g.gotoConta, itens = [], pagina = "", busca = null;
+    for (let n = 0; n < 5; n++) { // até 5 páginas
       const p = new URLSearchParams({ ...params, ...(conta ? { accountKey: conta } : {}), ...(pagina ? { pageMarker: pagina } : {}) });
       const r = await this.pedir(g, "https://api.goto.com/call-history/v1/calls?" + p);
       if (!r.ok) {
@@ -72,15 +92,18 @@ const Goto = {
         const fim = " (erro " + r.status + (motivo ? ": " + motivo : "") + ")";
         if ([400, 403, 404].includes(r.status)) {
           // Número da conta vazio ou errado: procura o certo uma vez.
-          const achada = procurou ? "" : await this.descobrirConta(g);
-          procurou = true;
-          if (achada && achada !== conta) { conta = achada; continue; }
+          busca = busca || await this.contasPossiveis(g);
+          const outra = busca.contas.find((c) => c !== conta && c !== g.gotoConta);
+          busca.contas = busca.contas.filter((c) => c !== outra);
+          if (outra) { conta = outra; n = -1; continue; }
           if (r.status === 403) throw new Error("sem permissão: confira o escopo cr.v1.read no token e no client, e o número da conta" + fim);
-          throw new Error((conta ? "o GoTo recusou o número da conta " + conta + ", que não é o ramal: confira em Opções" : "o GoTo pediu o número da conta: preencha em Opções") + fim);
+          throw new Error((g.gotoConta ? "o GoTo recusou o número da conta " + g.gotoConta : "o GoTo pediu o número da conta") +
+            (busca.gotoAberto ? " e não achei o certo na aba do GoTo" : ". Abra o app.goto.com em outra aba e teste de novo, para eu procurar o número") + fim);
         }
         throw new Error("o GoTo respondeu com erro" + fim);
       }
       const j = await r.json();
+      if (conta && conta !== g.gotoConta) await chrome.storage.local.set({ gotoConta: g.gotoConta = conta });
       itens = itens.concat(j.items || []);
       pagina = j.nextPageMarker;
       if (!pagina) break;
