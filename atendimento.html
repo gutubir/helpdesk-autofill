@@ -51,7 +51,7 @@
       <div class="linha"><input id="busca"><button id="buscar">Buscar</button></div>
       <div class="duas">
         <div><label for="organizacao">Organização</label><select id="organizacao"></select></div>
-        <div><label for="contato">Contato</label><select id="contato"></select></div>
+        <div><label for="contato">Solicitante (cadastro)</label><select id="contato"></select></div>
         <div><label for="categoria">Categoria</label><select id="categoria"></select></div>
         <div><label for="tipo">Tipo de ticket</label><select id="tipo"></select></div>
         <div><label for="prioridade">Prioridade</label><select id="prioridade"></select></div>
@@ -63,6 +63,9 @@
 
   <section>
     <h2>3. O que aconteceu</h2>
+    <label for="nomeContato">Nome de contato (quem ligou)</label>
+    <input id="nomeContato" placeholder="Ex.: Leonardo">
+    <label for="relato">Resumo do atendimento</label>
     <textarea id="relato" rows="3" placeholder="Ex.: certificado vencido, gerei um novo e testei a emissão"></textarea>
     <p><button id="escrever" class="principal">Escrever com IA</button></p>
   </section>

@@ -23,9 +23,9 @@ USAR - com o GoTo aberto em Ligações > Chamadas
 1. Clique no "H" (ou Alt+Shift+H). Abre a janela "Novo atendimento".
    Se um ticket estiver aberto na tela, ela já vem com o número dele.
 2. Confira a ligação. Se não aparecer, digite a hora e a duração.
-3. Busque o cliente e escolha contato, categoria, tipo e prioridade.
+3. Busque o cliente e escolha solicitante, categoria, tipo e prioridade.
    Os três últimos ficam lembrados para o próximo atendimento.
-4. Escreva em uma frase o que aconteceu e clique em "Escrever com IA".
+4. Confira o nome de contato (quem ligou), escreva em uma frase o que aconteceu e clique em "Escrever com IA".
 5. Revise e clique em "Criar tudo": ticket, comentário interno e público.
 6. Lance o apontamento no ticket: Início e Término estão prontos para copiar.
    (A API do Acelerato não cria apontamento.)

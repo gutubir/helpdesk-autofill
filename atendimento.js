@@ -12,6 +12,7 @@ let origem = "";
 let incerto = "";       // gravação sem resposta: "ticket", "privado" ou "publico"
 let ocupado = false;
 let vez = 0;            // descarta respostas de buscas antigas
+const nomeProprio = (s) => s.trim().replace(/\s+/g, " ").replace(/^\p{Ll}|(?<=\s)\p{Ll}(?=\p{L}{3})/gu, (l) => l.toUpperCase());
 let abaDoTicket = Number(new URLSearchParams(location.search).get("aba")) || 0;
 
 function opcoes(sel, lista, vazio) {
@@ -41,6 +42,9 @@ function usarLigacao() {
   const c = chamadas[$("ligacao").value];
   $("hora").value = c ? c.inicio : "";
   $("duracao").value = c ? c.duracao : "";
+  // No GoTo o nome costuma ser "Contato- empresa".
+  const partes = c ? c.nome.split(/\s*[-–]\s*/) : [];
+  if (!existente()) $("nomeContato").value = partes.length > 1 && /\p{L}{2}/u.test(partes[0]) ? nomeProprio(partes[0]) : "";
   if (c && !$("organizacao").value) $("busca").value = /\p{L}{2}/u.test(c.nome) ? c.nome : "";
   mostrarHorario();
 }
@@ -104,9 +108,12 @@ async function carregarTicket() {
   const t = await Acelerato.chamado(n);
   const nome = (x) => (x && x.nome) || "";
   aberto = {
-    numero: n, titulo: t.titulo || "", organizacao: nome(t.organizacao), contato: nome((t.solicitantes || [])[0]),
+    numero: n, titulo: t.titulo || "", organizacao: nome(t.organizacao), contato: ((Acelerato.campoContato(t) || {}).valor || "").trim(),
     descricao: new DOMParser().parseFromString((t.descricao || "").replace(/<(br|\/p|\/div|\/li)\b[^>]*>/gi, "$&\n"), "text/html").body.textContent.trim().slice(0, 6000)
   };
+  const campo = Acelerato.campoContato(t);
+  if (campo && campo.campoPersonalizadoKey) await chrome.storage.local.set({ chaveContato: campo.campoPersonalizadoKey });
+  $("nomeContato").value = nomeProprio(aberto.contato);
   $("notaTicket").textContent = `#${n} · ${aberto.titulo} · ${aberto.organizacao}`;
   $("abrir").hidden = false;
 }
@@ -117,8 +124,10 @@ async function escrever() {
   const relato = $("relato").value.trim();
   if (existente() && !numeroConferido()) await carregarTicket();
   if (!relato && !(existente() && aberto.descricao)) return st("Escreva em uma frase o que aconteceu.", true);
+  const contato = nomeProprio($("nomeContato").value);
+  if (!contato) return st("Preencha o nome de contato: é ele que vai no comentário interno.", true);
   const escolhido = (id) => { const o = $(id).selectedOptions[0]; return o && o.value ? o.text.replace(/ \([^()]*@[^()]*\)$/, "") : ""; };
-  const t = existente() ? aberto : { contato: escolhido("contato"), organizacao: escolhido("organizacao") };
+  const t = existente() ? { ...aberto, contato } : { contato, organizacao: escolhido("organizacao") };
   st("Escrevendo com a IA (até 25 segundos)...");
   const r = await chrome.runtime.sendMessage({ type: "iaAtendimento", dados: { ...t, relato } });
   if (!r.ok) return st("Não consegui escrever: " + r.erro + ".", true);
@@ -142,7 +151,7 @@ async function criar() {
   const val = (id) => $(id).value.trim();
   const falta = [];
   if (novo) {
-    [["organizacao", "organização"], ["contato", "contato"], ["categoria", "categoria"], ["tipo", "tipo de ticket"], ["prioridade", "prioridade"], ["titulo", "título"], ["descricao", "descrição"]]
+    [["organizacao", "organização"], ["contato", "solicitante"], ["categoria", "categoria"], ["tipo", "tipo de ticket"], ["prioridade", "prioridade"], ["titulo", "título"], ["descricao", "descrição"]]
       .forEach(([id, n]) => { if (!val(id)) falta.push(n); });
   }
   if ($("fazPrivado").checked && !val("privado")) falta.push("comentário interno");
@@ -197,7 +206,12 @@ async function criar() {
       $("fazPublico").checked = false;
       feito.push("comentário público");
     }
-    st("Pronto! Criei: " + feito.join(", ") + ".\nFalta o apontamento" + (horario() ? ": " + horario().inicio + " às " + horario().termino : "") + ". Depois, clique em Finalizar etapa.");
+    let nota = "";
+    if (novo && val("nomeContato")) {
+      const gravou = await Acelerato.gravarContato(n, nomeProprio(val("nomeContato"))).catch(() => false);
+      if (!gravou) nota = "\nNão consegui preencher o Nome de contato no ticket: preencha lá.";
+    }
+    st("Pronto! Criei: " + feito.join(", ") + ".\nFalta o apontamento" + (horario() ? ": " + horario().inicio + " às " + horario().termino : "") + ". Depois, clique em Finalizar etapa." + nota);
   } catch (e) {
     if (e.incerto) incerto = etapa;
     const nome = { ticket: "o ticket", privado: "o comentário interno", publico: "o comentário público" }[etapa];
@@ -242,7 +256,8 @@ async function finalizar() {
       return st("Lance o apontamento no ticket e clique de novo em Finalizar etapa.");
     }
   }
-  const ruins = await Acelerato.finalizar(n, etapasFinais, campos, (e) => st("Movendo para " + e + "..."));
+  const ruins = await Acelerato.finalizar(n, etapasFinais, campos, (e) => st("Movendo para " + e + "..."),
+    () => confirm("O Acelerato recusou a mudança de etapa enviando os dados do ticket.\n\nPosso tentar enviando só a etapa? A documentação não garante que o resto do ticket fique intacto. Eu confiro depois e aviso se algo mudar."));
   if (ruins.length) return st(`O ticket #${n} foi movido, mas confira na tela dele: não confirmei a resposta de ${ruins.join("; ")}.`, true);
   st(`Pronto! Ticket #${n} em ${etapasFinais[etapasFinais.length - 1]}, com os campos respondidos.`);
 }
@@ -258,7 +273,7 @@ async function rodar(fn) {
   }
 }
 function limpar() {
-  ["busca", "numero", "relato", "titulo", "descricao", "privado", "publico"].forEach((id) => ($(id).value = ""));
+  ["busca", "numero", "nomeContato", "relato", "titulo", "descricao", "privado", "publico"].forEach((id) => ($(id).value = ""));
   opcoes($("organizacao"), [], "Busque o cliente"); opcoes($("contato"), [], "Escolha a organização");
   $("fazPrivado").checked = $("fazPublico").checked = true;
   $("notaTicket").textContent = incerto = "";

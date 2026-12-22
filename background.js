@@ -56,7 +56,7 @@ const INSTRUCOES = `Você redige comentários de ticket do helpdesk da Deltacon 
 Você recebe os dados e o texto da página de um ticket. A descrição costuma ser escrita às pressas pelo analista de suporte: "fiz", "vi", "testei" se referem ao analista, não ao cliente.
 
 Produza dois textos:
-- "privado": para a equipe interna de suporte. De 2 a 5 frases dizendo quem entrou em contato, qual é o problema ou pedido, o que foi verificado ou feito e a situação atual. Comece com "Cliente <contato> (<organização>)". Mantenha os detalhes técnicos (telas, códigos, números, erros).
+- "privado": para a equipe interna de suporte. De 2 a 5 frases dizendo quem entrou em contato, qual é o problema ou pedido, o que foi verificado ou feito e a situação atual. Comece com "Cliente <contato> (<organização>)", usando o contato informado, que é o nome da pessoa; não troque pelo nome da empresa. Mantenha os detalhes técnicos (telas, códigos, números, erros).
 - "publico": para o cliente. UMA frase curta que complete "Conforme atendimento, ...", começando em minúscula, sem saudação, sem despedida e sem repetir "conforme atendimento". Diga o que foi tratado e o que foi feito, em linguagem simples.
 
 Regras:
