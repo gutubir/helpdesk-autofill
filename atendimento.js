@@ -11,6 +11,7 @@ let aberto = null;      // ticket existente já conferido: { numero, contato, or
 let origem = "";
 let incerto = "";       // gravação sem resposta: "ticket", "privado" ou "publico"
 let ocupado = false;
+let etapaDepois = "";
 let vez = 0;            // descarta respostas de buscas antigas
 const nomeProprio = (s) => s.trim().replace(/\s+/g, " ").replace(/^\p{Ll}|(?<=\s)\p{Ll}(?=\p{L}{3})/gu, (l) => l.toUpperCase());
 let abaDoTicket = Number(new URLSearchParams(location.search).get("aba")) || 0;
@@ -65,7 +66,6 @@ async function lerLigacoes() {
 function mudarModo() {
   $("blocoNovo").hidden = $("blocoTextos").hidden = existente();
   $("blocoExistente").hidden = !existente();
-  $("criar").textContent = existente() ? "Criar comentários" : "Criar tudo";
 }
 function modo(v) { document.querySelector(`[name=modo][value=${v}]`).checked = true; mudarModo(); }
 
@@ -160,10 +160,10 @@ async function criar() {
   if ($("fazPrivado").checked && !val("privado")) falta.push("comentário interno");
   if ($("fazPublico").checked && !val("publico")) falta.push("comentário público");
   if (falta.length) return st("Falta preencher: " + falta.join(", ") + ".", true);
-  if (!novo && !$("fazPrivado").checked && !$("fazPublico").checked) return st("Não há nada marcado para criar.", true);
+  if (!novo && !$("fazPrivado").checked && !$("fazPublico").checked && !$("fazEtapa").checked) return st("Não há nada marcado para fazer.", true);
   if (!novo && !numeroConferido()) {
     await carregarTicket();
-    return st("Confira se o ticket é este mesmo e clique de novo em Criar comentários.");
+    return st("Confira se o ticket é este mesmo e clique de novo em Criar tudo.");
   }
   if (incerto) {
     const oque = { ticket: "o ticket", privado: "o comentário interno", publico: "o comentário público" }[incerto];
@@ -209,87 +209,49 @@ async function criar() {
       $("fazPublico").checked = false;
       feito.push("comentário público");
     }
-    let nota = "";
+    let nota = "", movido = "";
     if (novo && val("nomeContato")) {
       const gravou = await Acelerato.gravarContato(n, nomeProprio(val("nomeContato"))).catch(() => false);
       if (!gravou) nota = "\nNão consegui preencher o Nome de contato no ticket: preencha lá.";
     }
-    st("Pronto! Criei: " + feito.join(", ") + ".\nFalta o apontamento" + (horario() ? ": " + horario().inicio + " às " + horario().termino : "") + ". Depois, clique em Finalizar etapa." + nota);
+    if ($("fazEtapa").checked) {
+      etapa = "etapa";
+      st("Movendo para " + etapaDepois + "...");
+      const jaEsta = await Acelerato.avancar(n, etapaDepois,
+        () => confirm("O Acelerato recusou a mudança de etapa enviando os dados do ticket.\n\nPosso tentar enviando só a etapa? A documentação não garante que o resto do ticket fique intacto. Eu confiro depois e aviso se algo mudar."));
+      $("fazEtapa").checked = false;
+      movido = jaEsta ? "\nNão mudei a etapa: o ticket já está em " + jaEsta + "." : "\nEtapa: " + etapaDepois + ".";
+    }
+    st("Pronto!" + (feito.length ? " Criei: " + feito.join(", ") + "." : "") + movido + "\nFalta o apontamento" + (horario() ? ": " + horario().inicio + " às " + horario().termino : "") + "." + nota);
   } catch (e) {
-    if (e.incerto) incerto = etapa;
-    const nome = { ticket: "o ticket", privado: "o comentário interno", publico: "o comentário público" }[etapa];
+    const criando = etapa !== "etapa"; // a mudança de etapa pode ser repetida sem risco
+    if (e.incerto && criando) incerto = etapa;
+    const nome = { ticket: "o ticket", privado: "o comentário interno", publico: "o comentário público", etapa: "a mudança para " + etapaDepois }[etapa];
     st((feito.length ? "Criei: " + feito.join(", ") + ". " : "") + "Parou em " + nome + ": " + textoErro(e) + "." +
-      (e.incerto ? " Ele pode ter sido criado: confira no Acelerato antes de tentar de novo." : " Ajuste e clique de novo: só faço o que faltou."), true);
+      (e.incerto && criando ? " Ele pode ter sido criado: confira no Acelerato antes de tentar de novo." : " Ajuste e clique de novo: só faço o que faltou."), true);
   }
 }
 
-// ---------- etapa ----------
-const linhas = (s) => s.split("\n").map((l) => l.trim()).filter(Boolean);
-let etapasFinais = [];
 async function mostrarEtapa() {
-  const c = await chrome.storage.local.get({ etapasFinais: HD_DEFAULTS.etapasFinais, camposEtapa: HD_DEFAULTS.camposEtapa });
-  etapasFinais = linhas(c.etapasFinais);
-  $("caminho").textContent = etapasFinais.join(" → ");
-  $("campos").textContent = "";
-  linhas(c.camposEtapa).forEach((l) => {
-    const i = l.lastIndexOf("=");
-    if (i < 1) return;
-    const rotulo = document.createElement("label"), campo = document.createElement("input");
-    rotulo.textContent = campo.dataset.nome = l.slice(0, i).trim();
-    campo.value = l.slice(i + 1).trim();
-    rotulo.append(campo);
-    $("campos").append(rotulo);
-  });
-}
-async function finalizar() {
-  if (!existente()) return st("Crie o ticket primeiro, ou marque \"O ticket já existe\".", true);
-  if (!numeroConferido()) {
-    await carregarTicket();
-    return st("Confira se o ticket é este mesmo e clique de novo em Finalizar etapa.");
-  }
-  if ($("fazPublico").checked) return st("O comentário público ainda não foi criado. Crie, ou desmarque se ele já está no ticket.", true);
-  const n = aberto.numero;
-  const campos = [...$("campos").querySelectorAll("input")].map((c) => ({ nome: c.dataset.nome, valor: c.value.trim() }));
-  const vazio = campos.find((c) => !c.valor);
-  if (vazio) return st("Falta responder: " + vazio.nome, true);
-  if (campos.some((c) => /apontamento/i.test(c.nome) && /^sim$/i.test(c.valor))) {
-    st("Conferindo o apontamento...");
-    const tem = await Acelerato.temApontamento(n).catch(() => null);
-    if (!tem && !confirm((tem === null ? "Não consegui conferir se há apontamento" : "Não achei apontamento") + ` no ticket #${n}.\n\nVocê já lançou o apontamento ou a atuação?`)) {
-      return st("Lance o apontamento no ticket e clique de novo em Finalizar etapa.");
-    }
-  }
-  const mover = await Acelerato.avancar(n, etapasFinais, (e) => st("Movendo para " + e + "..."),
-    () => confirm("O Acelerato recusou a mudança de etapa enviando os dados do ticket.\n\nPosso tentar enviando só a etapa? A documentação não garante que o resto do ticket fique intacto. Eu confiro depois e aviso se algo mudar."));
-  const ultima = etapasFinais[etapasFinais.length - 1];
-  const pronto = `Pronto! Ticket #${n} em ${ultima}, com os campos respondidos.`;
-  if (mover.naUltima && !(await Acelerato.conferirEtapa(n, ultima, campos)).faltam.length) return st(pronto);
-  st(`Abrindo o ticket para responder os campos de ${ultima}...`);
-  const r = await responderNaPagina(origem + "/home?ticketKey=" + n, n, ultima, mover.etapas, campos, mover.naUltima);
-  if (!r.abriuTicket) return st(`Não consegui ler o ticket #${n} na tela. Confira se você está logado no Acelerato e tente de novo.`, true);
-  if (r.erros.length) return st("Falta uma resposta: " + r.erros.join(". ") + ". Corrija aqui e clique de novo, ou escolha na tela do ticket.", true);
-  await new Promise((ok) => setTimeout(ok, 1500));
-  const c = await Acelerato.conferirEtapa(n, ultima, campos);
-  if (c.naEtapa && !c.faltam.length) return st(pronto);
-  const semCampo = campos.map((x) => x.nome).filter((x) => !r.achou.includes(x));
-  if (semCampo.length) return st(`Não achei na tela do ticket: ${semCampo.join("; ")}.` + (r.clicou ? " Preencha lá." : ` Não achei a etapa ${ultima} para clicar.`), true);
-  st(`Preenchi os campos na tela do ticket #${n}. Falta confirmar: confira e clique em Salvar lá.`);
+  const c = await chrome.storage.local.get({ etapaDepois: HD_DEFAULTS.etapaDepois });
+  etapaDepois = c.etapaDepois;
+  $("nomeEtapa").textContent = etapaDepois;
 }
 
 // ---------- botões ----------
 async function rodar(fn) {
   if (ocupado) return;
   ocupado = true;
-  ["criar", "escrever", "limpar", "finalizar"].forEach((id) => ($(id).disabled = true));
+  ["criar", "escrever", "limpar"].forEach((id) => ($(id).disabled = true));
   try { await fn(); } catch (e) { st("Não deu certo: " + textoErro(e) + ".", true); } finally {
     ocupado = false;
-    ["criar", "escrever", "limpar", "finalizar"].forEach((id) => ($(id).disabled = false));
+    ["criar", "escrever", "limpar"].forEach((id) => ($(id).disabled = false));
   }
 }
 function limpar() {
   ["busca", "numero", "nomeContato", "relato", "titulo", "descricao", "privado", "publico"].forEach((id) => ($(id).value = ""));
   opcoes($("organizacao"), [], "Busque o cliente"); opcoes($("contato"), [], "Escolha a organização");
-  $("fazPrivado").checked = $("fazPublico").checked = true;
+  $("fazPrivado").checked = $("fazPublico").checked = $("fazEtapa").checked = true;
   $("notaTicket").textContent = incerto = "";
   $("abrir").hidden = true;
   aberto = null;
@@ -301,11 +263,10 @@ async function contexto(ticket, aba) {
   modo("existente");
   $("numero").value = ticket;
   await carregarTicket();
-  st("Ticket #" + ticket + " aberto na tela: vou só acrescentar os comentários. Para outro, marque \"Criar ticket novo\".");
+  st("Ticket #" + ticket + " aberto na tela: vou acrescentar os comentários e mudar a etapa. Para outro, marque \"Criar ticket novo\".");
 }
 
 $("criar").onclick = () => rodar(criar);
-$("finalizar").onclick = () => rodar(finalizar);
 $("escrever").onclick = () => rodar(escrever);
 $("buscar").onclick = () => rodar(buscarCliente);
 $("busca").onkeydown = (e) => { if (e.key === "Enter") rodar(buscarCliente); };
