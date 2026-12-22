@@ -29,6 +29,9 @@ USAR - com o GoTo aberto em Ligações > Chamadas
 5. Revise e clique em "Criar tudo": ticket, comentário interno e público.
 6. Lance o apontamento no ticket: Início e Término estão prontos para copiar.
    (A API do Acelerato não cria apontamento.)
+7. Clique em "Finalizar etapa": o ticket passa por Em atendimento e vai para
+   Validação solicitante, com os campos respondidos. As etapas e as respostas
+   padrão ficam em Opções e podem ser trocadas em cada atendimento.
 
 Se algo falhar no meio, clique de novo: só é feito o que faltou.
 

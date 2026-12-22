@@ -16,6 +16,12 @@ self.HD_DEFAULTS = {
   privadoVia: "apontamento", // ou "comentario"
   tipoApontamento: "Suporte",
   aceleratoUrl: "https://deltacon.acelerato.com",
+  // Etapas por onde o ticket passa ao finalizar, na ordem, e respostas dos campos da última.
+  etapasFinais: "1.1. Em atendimento\nValidação solicitante",
+  camposEtapa:
+    "O cliente está Ciente sobre o Encerramento do Ticket? = Sim\n" +
+    "Motivo conclusão = Deltacon\n" +
+    "Lançou apontamento/Atuação = Sim",
   selPrivado: "",
   selPublico: ""
 };

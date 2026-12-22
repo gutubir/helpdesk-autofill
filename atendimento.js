@@ -197,7 +197,7 @@ async function criar() {
       $("fazPublico").checked = false;
       feito.push("comentário público");
     }
-    st("Pronto! Criei: " + feito.join(", ") + ".\nFalta o apontamento" + (horario() ? ": " + horario().inicio + " às " + horario().termino : "") + ".");
+    st("Pronto! Criei: " + feito.join(", ") + ".\nFalta o apontamento" + (horario() ? ": " + horario().inicio + " às " + horario().termino : "") + ". Depois, clique em Finalizar etapa.");
   } catch (e) {
     if (e.incerto) incerto = etapa;
     const nome = { ticket: "o ticket", privado: "o comentário interno", publico: "o comentário público" }[etapa];
@@ -206,14 +206,55 @@ async function criar() {
   }
 }
 
+// ---------- etapa ----------
+const linhas = (s) => s.split("\n").map((l) => l.trim()).filter(Boolean);
+let etapasFinais = [];
+async function mostrarEtapa() {
+  const c = await chrome.storage.local.get({ etapasFinais: HD_DEFAULTS.etapasFinais, camposEtapa: HD_DEFAULTS.camposEtapa });
+  etapasFinais = linhas(c.etapasFinais);
+  $("caminho").textContent = etapasFinais.join(" → ");
+  $("campos").textContent = "";
+  linhas(c.camposEtapa).forEach((l) => {
+    const i = l.lastIndexOf("=");
+    if (i < 1) return;
+    const rotulo = document.createElement("label"), campo = document.createElement("input");
+    rotulo.textContent = campo.dataset.nome = l.slice(0, i).trim();
+    campo.value = l.slice(i + 1).trim();
+    rotulo.append(campo);
+    $("campos").append(rotulo);
+  });
+}
+async function finalizar() {
+  if (!existente()) return st("Crie o ticket primeiro, ou marque \"O ticket já existe\".", true);
+  if (!numeroConferido()) {
+    await carregarTicket();
+    return st("Confira se o ticket é este mesmo e clique de novo em Finalizar etapa.");
+  }
+  if ($("fazPublico").checked) return st("O comentário público ainda não foi criado. Crie, ou desmarque se ele já está no ticket.", true);
+  const n = aberto.numero;
+  const campos = [...$("campos").querySelectorAll("input")].map((c) => ({ nome: c.dataset.nome, valor: c.value.trim() }));
+  const vazio = campos.find((c) => !c.valor);
+  if (vazio) return st("Falta responder: " + vazio.nome, true);
+  if (campos.some((c) => /apontamento/i.test(c.nome) && /^sim$/i.test(c.valor))) {
+    st("Conferindo o apontamento...");
+    const tem = await Acelerato.temApontamento(n).catch(() => null);
+    if (!tem && !confirm((tem === null ? "Não consegui conferir se há apontamento" : "Não achei apontamento") + ` no ticket #${n}.\n\nVocê já lançou o apontamento ou a atuação?`)) {
+      return st("Lance o apontamento no ticket e clique de novo em Finalizar etapa.");
+    }
+  }
+  const ruins = await Acelerato.finalizar(n, etapasFinais, campos, (e) => st("Movendo para " + e + "..."));
+  if (ruins.length) return st(`O ticket #${n} foi movido, mas confira na tela dele: não confirmei a resposta de ${ruins.join("; ")}.`, true);
+  st(`Pronto! Ticket #${n} em ${etapasFinais[etapasFinais.length - 1]}, com os campos respondidos.`);
+}
+
 // ---------- botões ----------
 async function rodar(fn) {
   if (ocupado) return;
   ocupado = true;
-  ["criar", "escrever", "limpar"].forEach((id) => ($(id).disabled = true));
+  ["criar", "escrever", "limpar", "finalizar"].forEach((id) => ($(id).disabled = true));
   try { await fn(); } catch (e) { st("Não deu certo: " + textoErro(e) + ".", true); } finally {
     ocupado = false;
-    ["criar", "escrever", "limpar"].forEach((id) => ($(id).disabled = false));
+    ["criar", "escrever", "limpar", "finalizar"].forEach((id) => ($(id).disabled = false));
   }
 }
 function limpar() {
@@ -235,6 +276,7 @@ async function contexto(ticket, aba) {
 }
 
 $("criar").onclick = () => rodar(criar);
+$("finalizar").onclick = () => rodar(finalizar);
 $("escrever").onclick = () => rodar(escrever);
 $("buscar").onclick = () => rodar(buscarCliente);
 $("busca").onkeydown = (e) => { if (e.key === "Enter") rodar(buscarCliente); };
@@ -245,7 +287,7 @@ $("lerLig").onclick = () => rodar(lerLigacoes);
 $("ligacao").onchange = usarLigacao;
 $("hora").oninput = $("duracao").oninput = mostrarHorario;
 $("opcoes").onclick = () => chrome.runtime.openOptionsPage();
-$("limpar").onclick = () => rodar(async () => { limpar(); await lerLigacoes(); st("Pronto para o próximo atendimento."); });
+$("limpar").onclick = () => rodar(async () => { limpar(); await mostrarEtapa(); await lerLigacoes(); st("Pronto para o próximo atendimento."); });
 $("abrir").onclick = () => chrome.tabs.create({ url: origem + "/home?ticketKey=" + aberto.numero });
 $("painel").onclick = async () => {
   const r = await chrome.runtime.sendMessage({ type: "painel", aba: abaDoTicket });
@@ -267,6 +309,7 @@ chrome.runtime.onMessage.addListener((m) => {
 
 limpar();
 rodar(async () => {
+  await mostrarEtapa();
   await lerLigacoes();
   origem = (await Acelerato.acesso()).origem;
   // As listas só fazem falta para ticket novo: se falharem, ainda dá para comentar em um existente.

@@ -20,7 +20,7 @@ async function salvar() {
   const cfg = {};
   ["chaveIA", "emailAcelerato", "tokenAcelerato"].forEach((id) => (cfg[id] = $(id).value.trim()));
   ids.forEach((id) => (cfg[id] = $(id).value.trim()));
-  ["modeloPrivado", "modeloPublico", "modeloIA", "tipoApontamento", "aceleratoUrl"].forEach((id) => { if (!cfg[id]) cfg[id] = defaults[id]; });
+  ["modeloPrivado", "modeloPublico", "modeloIA", "tipoApontamento", "aceleratoUrl", "etapasFinais"].forEach((id) => { if (!cfg[id]) cfg[id] = defaults[id]; });
   await chrome.storage.local.set(cfg);
 }
 

@@ -143,6 +143,63 @@ const Acelerato = {
     return r && (criadoAgora || (r.email || "").toLowerCase() === email.toLowerCase()) ? r.usuarioKey : undefined;
   },
 
+  // Compara nomes sem acento, maiúsculas nem a numeração do começo ("1.1. Em atendimento").
+  chave: (s) => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/^[\d.\s-]+/, "").replace(/[\s*:?]+$/, "").replace(/\s+/g, " "),
+
+  async temApontamento(numero) {
+    const r = await this.pedir("GET", "apontamentos", { params: { ticketKey: numero, ignorarAguardandoAprovacao: false, pagina: 1, resultadosPorPagina: 5 } });
+    return (r.content || []).some((a) => a.ticketKey === numero && a.ativo !== false);
+  },
+
+  // Passa o ticket pelas etapas, na ordem, e responde os campos da última.
+  // Lê o ticket antes e depois de cada mudança: para se algum outro dado tiver sido alterado.
+  async finalizar(numero, nomes, campos, avisar) {
+    let t = await this.chamado(numero);
+    const atual = () => t.kanbanStatus && t.kanbanStatus.kanbanStatusKey;
+    if (t.kanbanStatus && t.kanbanStatus.fim) throw new ErroApi("o ticket já está finalizado em \"" + t.kanbanStatus.descricao + "\"");
+    const fluxo = (await this.pedir("GET", "workflows")).find((w) => (w.etapasDoKanban || []).some((e) => e.kanbanStatusKey === atual()));
+    if (!fluxo) throw new ErroApi("não achei as etapas deste ticket");
+    const etapas = nomes.map((nome) => {
+      const e = fluxo.etapasDoKanban.find((x) => this.chave(x.descricao) === this.chave(nome));
+      if (!e) throw new ErroApi("não achei a etapa \"" + nome + "\". As etapas são: " + fluxo.etapasDoKanban.map((x) => x.descricao).join(", "));
+      return e;
+    });
+    const dados = (x) => ({
+      "título": x.titulo, "descrição": x.descricao, organização: x.organizacao && x.organizacao.organizacaoKey,
+      solicitante: (x.solicitantes || []).map((u) => u.usuarioKey).sort().join(), agente: x.agente && x.agente.usuarioKey,
+      categoria: x.categoria && x.categoria.categoriaKey, tipo: x.tipoDeTicket && x.tipoDeTicket.tipoDeTicketKey,
+      prioridade: x.tipoDePrioridade && x.tipoDePrioridade.tipoDePrioridadeKey, tags: (x.tags || []).length,
+      "campos do ticket": (x.camposPersonalizadosTicket || []).map((c) => c.nomeCampo + "=" + c.valor).sort().join("|")
+    });
+    const valorDe = (nome) => ((t.camposPersonalizadosEtapa || []).find((c) => this.chave(c.nome) === this.chave(nome)) || {});
+
+    for (const [i, etapa] of etapas.entries()) {
+      const ultima = i === etapas.length - 1;
+      if (atual() === etapa.kanbanStatusKey && !ultima) continue;
+      // Já na última etapa (nova tentativa): não volta para as anteriores.
+      if (!ultima && atual() === etapas[etapas.length - 1].kanbanStatusKey) continue;
+      avisar(etapa.descricao);
+      const antes = dados(t);
+      // Reenvia os dados atuais para que a atualização não apague nada.
+      const corpo = { ticketKey: numero, titulo: t.titulo, descricao: t.descricao, kanbanStatus: { kanbanStatusKey: etapa.kanbanStatusKey, descricao: etapa.descricao } };
+      if (t.organizacao) corpo.organizacao = { organizacaoKey: t.organizacao.organizacaoKey };
+      if ((t.solicitantes || []).length === 1) corpo.solicitante = { usuarioKey: t.solicitantes[0].usuarioKey };
+      if (t.agente) corpo.agente = { usuarioKey: t.agente.usuarioKey };
+      if (t.categoria) corpo.categoria = { categoriaKey: t.categoria.categoriaKey };
+      if (t.tipoDeTicket) corpo.tipoDeTicket = { tipoDeTicketKey: t.tipoDeTicket.tipoDeTicketKey };
+      if (t.tipoDePrioridade) corpo.tipoDePrioridade = { tipoDePrioridadeKey: t.tipoDePrioridade.tipoDePrioridadeKey };
+      if (ultima) corpo.camposPersonalizadosEtapa = campos.map((c) => ({ etapa: etapa.descricao, nome: valorDe(c.nome).nome || c.nome, valor: c.valor }));
+      await this.pedir("PUT", "chamados/" + numero, { corpo });
+      t = await this.chamado(numero);
+      const depois = dados(t);
+      const mudou = Object.keys(antes).filter((k) => antes[k] !== depois[k]);
+      if (mudou.length) throw new ErroApi("ATENÇÃO: ao mudar a etapa, o Acelerato também alterou " + mudou.join(", ") + ". Abra o ticket e confira");
+      if (atual() !== etapa.kanbanStatusKey) throw new ErroApi("o Acelerato não moveu o ticket para \"" + etapa.descricao + "\"");
+    }
+    // Devolve os campos que não ficaram com a resposta pedida.
+    return campos.filter((c) => this.chave(valorDe(c.nome).valor) !== this.chave(c.valor)).map((c) => c.nome);
+  },
+
   html(texto) {
     const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     return texto.trim().split("\n").map((l) => "<p>" + (l.trim() ? esc(l) : "<br>") + "</p>").join("");

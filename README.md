@@ -5,6 +5,7 @@ Extensão de navegador (Chrome/Edge) para o helpdesk no Acelerato. A partir de u
 - A IA escreve título, descrição, **comentário interno** e **comentário público**.
 - Tudo é revisado em uma tela só e gravado pela [API oficial do Acelerato](https://api.acelerato.com) com um clique.
 - Lê a hora e a duração da ligação na lista de Chamadas do GoTo e calcula início e término do apontamento. A API não cria apontamentos, então ele é lançado no ticket.
+- Depois do apontamento, "Finalizar etapa" move o ticket pelas etapas configuradas e responde os campos da última.
 - Nada é gravado sem o seu clique.
 - Usa a IA da Groq, com chave do plano gratuito. Sem chave, usa modelos fixos de texto.
 - O que você escreve e os dados do ticket são enviados à Groq para gerar os textos.
