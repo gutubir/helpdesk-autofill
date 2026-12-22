@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Helpdesk Autofill",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "description": "Lê o ticket aberto na tela e monta os comentários privado e público para você revisar e enviar.",
   "permissions": ["storage", "activeTab", "scripting", "clipboardWrite"],
   "host_permissions": ["https://api.groq.com/*"],

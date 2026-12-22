@@ -275,10 +275,13 @@
   const idTicket = (t) => [t.organizacao, t.contato, t.descricao].join("|");
   const mesmoTicket = () => !!ticket && idTicket(lerTicket()) === idTicket(ticket);
 
-  // Clique no H com o painel já criado: em outro ticket gera de novo; no mesmo, mostra/esconde.
+  // Clique no H com o painel já criado: gera de novo, a não ser que já esteja gerando
+  // ou que o privado preenchido ainda esteja aberto esperando o envio. Para esconder, use o ×.
   window.__hdAutofill = {
     clicar: () => {
-      if (!mesmoTicket()) { host.hidden = false; iniciar(); } else host.hidden = !host.hidden;
+      host.hidden = false;
+      const esperandoEnvio = fase === "privado" && mesmoTicket() && editor.el && editor.el.isConnected && visivel(editor.el);
+      if (!ocupado && !esperandoEnvio) iniciar();
     }
   };
   $("min").onclick = () => {
@@ -332,7 +335,11 @@
       pubEditado = false;
       $("tk").textContent = `#${ticket.numero || "?"} · ${ticket.organizacao || "organização?"} · ${ticket.contato || "contato?"}`;
       if (!ticket.descricao) { st("Não encontrei a Descrição do ticket. Use o Diagnóstico."); return; }
-      st("Lendo o ticket e escrevendo os comentários...");
+      if (editoresVisiveis(cfg.selPrivado || ".note-editable")[0] && !(editor.tipo === "privado" && visivel(editor.el))) {
+        st("Já existe um comentário aberto. Envie ou cancele ele e clique no H de novo.");
+        return;
+      }
+      st("Lendo o ticket e escrevendo os comentários (pode levar até 25 segundos)...");
       const r = await gerar(ticket, cfg);
       $("priv").value = r.privado;
       $("pub").value = r.publico;
@@ -342,6 +349,8 @@
       fase = "privado";
       st(aviso + "Comentário PRIVADO preenchido. Revise e clique em Enviar: o público abre sozinho em seguida.");
       vigiar();
+    } catch (e) {
+      st("Deu erro: " + (e && e.message || e) + ". Recarregue a página (F5) e clique no H de novo.");
     } finally {
       ocupado = false;
     }
