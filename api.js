@@ -2,7 +2,8 @@
 // O e-mail e o token ficam só no navegador e só são enviados ao endereço do próprio Acelerato.
 class ErroApi extends Error {
   // incerto = o pedido pode ter sido gravado mesmo sem resposta: não repetir sem conferir.
-  constructor(mensagem, incerto) { super(mensagem); this.incerto = !!incerto; }
+  // autor = recusado por causa do usuário informado no comentário: nada foi gravado.
+  constructor(mensagem, incerto, autor) { super(mensagem); this.incerto = !!incerto; this.autor = !!autor; }
 }
 
 const Acelerato = {
@@ -46,7 +47,8 @@ const Acelerato = {
     if (r.status === 401) throw new ErroApi("e-mail ou token recusado. Confira em Opções");
     if (r.status === 403) throw new ErroApi("seu usuário não tem permissão para isso" + (detalhe ? ": " + detalhe : ""));
     if (r.status === 429) throw new ErroApi("limite de pedidos por minuto atingido. Espere um minuto e tente de novo");
-    throw new ErroApi("o Acelerato respondeu com erro " + r.status + (detalhe ? ": " + detalhe : ""), gravando && r.status >= 500);
+    const autor = /em nome de outro usu[aá]rio/i.test(detalhe);
+    throw new ErroApi("o Acelerato respondeu com erro " + r.status + (detalhe ? ": " + detalhe : ""), gravando && r.status >= 500 && !autor, autor);
   },
 
   // Categorias, tipos, prioridades e o seu usuário mudam pouco: ficam guardados por um dia,
@@ -108,10 +110,37 @@ const Acelerato = {
     return n;
   },
 
-  comentar(numero, texto, privado, eu) {
-    return this.pedir("POST", "tickets/" + numero + "/comentarios", {
-      corpo: { ticketKey: numero, texto: this.html(texto), privado, ...(eu ? { usuarioKey: eu } : {}) }
+  // O comentário é sempre do dono do token. O Acelerato pode querer o usuário informado ou não:
+  // só tenta a forma seguinte quando ele recusa o autor, caso em que nada foi gravado.
+  async comentar(numero, texto, privado, criadoAgora) {
+    const { cadastrosApi: g = {} } = await chrome.storage.local.get("cadastrosApi");
+    const enviar = (usuario) => this.pedir("POST", "tickets/" + numero + "/comentarios", {
+      corpo: { ticketKey: numero, texto: this.html(texto), privado, ...(usuario ? { usuarioKey: usuario } : {}) }
     });
+    const formas = [async () => g.autor, async () => null, async () => g.eu, () => this.quemAbriu(numero, criadoAgora)];
+    const tentados = new Set([undefined]);
+    let erro;
+    for (const forma of formas) {
+      const usuario = await forma();
+      if (tentados.has(usuario)) continue;
+      tentados.add(usuario);
+      try {
+        const r = await enviar(usuario);
+        if (g.dono && g.autor !== usuario) await chrome.storage.local.set({ cadastrosApi: { ...g, autor: usuario, eu: g.eu || usuario } });
+        return r;
+      } catch (e) {
+        if (!e.autor) throw e;
+        erro = e;
+      }
+    }
+    throw erro;
+  },
+
+  // Quem abriu o ticket, só quando dá para ter certeza de que é o dono do token.
+  async quemAbriu(numero, criadoAgora) {
+    const { email } = await this.acesso();
+    const r = (await this.chamado(numero).catch(() => ({}))).reporter;
+    return r && (criadoAgora || (r.email || "").toLowerCase() === email.toLowerCase()) ? r.usuarioKey : undefined;
   },
 
   html(texto) {

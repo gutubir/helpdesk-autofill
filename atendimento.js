@@ -185,7 +185,7 @@ async function criar() {
     if ($("fazPrivado").checked) {
       etapa = "privado";
       st("Criando o comentário interno...");
-      const r = await Acelerato.comentar(n, val("privado"), true, eu);
+      const r = await Acelerato.comentar(n, val("privado"), true, novo);
       $("fazPrivado").checked = false;
       if (r.privado !== true) return st(`ATENÇÃO: o Acelerato não confirmou que o comentário interno do ticket #${n} ficou privado. Abra o ticket e confira agora. Não criei o público.`, true);
       feito.push("comentário interno");
@@ -193,7 +193,7 @@ async function criar() {
     if ($("fazPublico").checked) {
       etapa = "publico";
       st("Criando o comentário público...");
-      await Acelerato.comentar(n, val("publico"), false, eu);
+      await Acelerato.comentar(n, val("publico"), false, novo);
       $("fazPublico").checked = false;
       feito.push("comentário público");
     }
