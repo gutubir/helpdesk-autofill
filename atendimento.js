@@ -259,10 +259,21 @@ async function finalizar() {
       return st("Lance o apontamento no ticket e clique de novo em Finalizar etapa.");
     }
   }
-  const ruins = await Acelerato.finalizar(n, etapasFinais, campos, (e) => st("Movendo para " + e + "..."),
+  const mover = await Acelerato.avancar(n, etapasFinais, (e) => st("Movendo para " + e + "..."),
     () => confirm("O Acelerato recusou a mudança de etapa enviando os dados do ticket.\n\nPosso tentar enviando só a etapa? A documentação não garante que o resto do ticket fique intacto. Eu confiro depois e aviso se algo mudar."));
-  if (ruins.length) return st(`O ticket #${n} foi movido, mas confira na tela dele: não confirmei a resposta de ${ruins.join("; ")}.`, true);
-  st(`Pronto! Ticket #${n} em ${etapasFinais[etapasFinais.length - 1]}, com os campos respondidos.`);
+  const ultima = etapasFinais[etapasFinais.length - 1];
+  const pronto = `Pronto! Ticket #${n} em ${ultima}, com os campos respondidos.`;
+  if (mover.naUltima && !(await Acelerato.conferirEtapa(n, ultima, campos)).faltam.length) return st(pronto);
+  st(`Abrindo o ticket para responder os campos de ${ultima}...`);
+  const r = await responderNaPagina(origem + "/home?ticketKey=" + n, n, ultima, mover.etapas, campos, mover.naUltima);
+  if (!r.abriuTicket) return st(`Não consegui ler o ticket #${n} na tela. Confira se você está logado no Acelerato e tente de novo.`, true);
+  if (r.erros.length) return st("Falta uma resposta: " + r.erros.join(". ") + ". Corrija aqui e clique de novo, ou escolha na tela do ticket.", true);
+  await new Promise((ok) => setTimeout(ok, 1500));
+  const c = await Acelerato.conferirEtapa(n, ultima, campos);
+  if (c.naEtapa && !c.faltam.length) return st(pronto);
+  const semCampo = campos.map((x) => x.nome).filter((x) => !r.achou.includes(x));
+  if (semCampo.length) return st(`Não achei na tela do ticket: ${semCampo.join("; ")}.` + (r.clicou ? " Preencha lá." : ` Não achei a etapa ${ultima} para clicar.`), true);
+  st(`Preenchi os campos na tela do ticket #${n}. Falta confirmar: confira e clique em Salvar lá.`);
 }
 
 // ---------- botões ----------

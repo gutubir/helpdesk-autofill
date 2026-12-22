@@ -168,7 +168,7 @@ const Acelerato = {
 
   // Muda a etapa. A documentação não diz quais dados o Acelerato exige junto, então, quando ele
   // devolve um erro interno, tenta outra forma. As que enviam menos dados só vão com confirmação.
-  async mover(numero, t, etapa, respostas, confirmar) {
+  async mover(numero, t, etapa, confirmar) {
     const base = { titulo: t.titulo, descricao: t.descricao, kanbanStatus: { kanbanStatusKey: etapa.kanbanStatusKey } };
     if (t.categoria) base.categoria = { categoriaKey: t.categoria.categoriaKey };
     if (t.tipoDeTicket) base.tipoDeTicket = { tipoDeTicketKey: t.tipoDeTicket.tipoDeTicketKey };
@@ -189,7 +189,7 @@ const Acelerato = {
     const falhas = [];
     for (const nome of ordem) {
       if (nome === "só a etapa" && nome !== formaDeMover && !confirmar()) break;
-      const corpo = { ...formas[nome], ...(respostas ? { camposPersonalizadosEtapa: respostas } : {}) };
+      const corpo = formas[nome];
       try {
         await this.pedir("PUT", "chamados/" + numero, { corpo });
         if (nome !== formaDeMover) await chrome.storage.local.set({ formaDeMover: nome });
@@ -199,7 +199,7 @@ const Acelerato = {
         falhas.push(nome + " (" + e.message + ")");
         // O erro pode ter vindo depois de o Acelerato já ter mudado a etapa.
         const agora = await this.chamado(numero);
-        if (!respostas && (agora.kanbanStatus || {}).kanbanStatusKey === etapa.kanbanStatusKey) return;
+        if ((agora.kanbanStatus || {}).kanbanStatusKey === etapa.kanbanStatusKey) return;
       }
     }
     throw new ErroApi("o Acelerato recusou. Tentei: " + falhas.join("; "));
@@ -219,12 +219,14 @@ const Acelerato = {
     return true;
   },
 
-  // Passa o ticket pelas etapas, na ordem, e responde os campos da última.
+  // Passa o ticket pelas etapas, na ordem, menos a última: os campos dela são só leitura na API,
+  // então quem a abre e responde é a página do ticket (etapa.js).
   // Lê o ticket antes e depois de cada mudança: para se algum outro dado tiver sido alterado.
-  async finalizar(numero, nomes, campos, avisar, confirmar) {
+  async avancar(numero, nomes, avisar, confirmar) {
     let t = await this.chamado(numero);
     const atual = () => t.kanbanStatus && t.kanbanStatus.kanbanStatusKey;
-    if (t.kanbanStatus && t.kanbanStatus.fim) throw new ErroApi("o ticket já está finalizado em \"" + t.kanbanStatus.descricao + "\"");
+    const naUltima = () => this.chave((t.kanbanStatus || {}).descricao) === this.chave(nomes[nomes.length - 1]);
+    if (t.kanbanStatus && t.kanbanStatus.fim && !naUltima()) throw new ErroApi("o ticket já está finalizado em \"" + t.kanbanStatus.descricao + "\"");
     const fluxo = await this.fluxoDo(t);
     const etapas = nomes.map((nome) => {
       const e = fluxo.etapasDoKanban.find((x) => this.chave(x.descricao) === this.chave(nome));
@@ -238,18 +240,13 @@ const Acelerato = {
       prioridade: x.tipoDePrioridade && x.tipoDePrioridade.tipoDePrioridadeKey, tags: (x.tags || []).length,
       "campos do ticket": (x.camposPersonalizadosTicket || []).map((c) => c.nomeCampo + "=" + c.valor).sort().join("|")
     });
-    const valorDe = (nome) => ((t.camposPersonalizadosEtapa || []).find((c) => this.chave(c.nome) === this.chave(nome)) || {});
-
-    for (const [i, etapa] of etapas.entries()) {
-      const ultima = i === etapas.length - 1;
-      if (atual() === etapa.kanbanStatusKey && !ultima) continue;
-      // Já na última etapa (nova tentativa): não volta para as anteriores.
-      if (!ultima && atual() === etapas[etapas.length - 1].kanbanStatusKey) continue;
+    // Já na última etapa (nova tentativa): não volta para as anteriores.
+    for (const etapa of naUltima() ? [] : etapas.slice(0, -1)) {
+      if (atual() === etapa.kanbanStatusKey) continue;
       avisar(etapa.descricao);
       const antes = dados(t);
-      const respostas = ultima && campos.map((c) => ({ etapa: etapa.descricao, nome: valorDe(c.nome).nome || c.nome, valor: c.valor }));
       try {
-        await this.mover(numero, t, etapa, respostas, confirmar);
+        await this.mover(numero, t, etapa, confirmar);
       } catch (e) {
         e.message = "ao mover para \"" + etapa.descricao + "\": " + e.message;
         throw e;
@@ -260,8 +257,17 @@ const Acelerato = {
       if (mudou.length) throw new ErroApi("ATENÇÃO: ao mudar a etapa, o Acelerato também alterou " + mudou.join(", ") + ". Abra o ticket e confira");
       if (atual() !== etapa.kanbanStatusKey) throw new ErroApi("o Acelerato não moveu o ticket para \"" + etapa.descricao + "\"");
     }
-    // Devolve os campos que não ficaram com a resposta pedida.
-    return campos.filter((c) => this.chave(valorDe(c.nome).valor) !== this.chave(c.valor)).map((c) => c.nome);
+    return { naUltima: naUltima(), etapas: fluxo.etapasDoKanban.map((e) => e.descricao) };
+  },
+
+  // Confere no Acelerato se o ticket está na etapa e quais campos não estão com a resposta pedida.
+  async conferirEtapa(numero, nome, campos) {
+    const t = await this.chamado(numero);
+    const valor = (c) => ((t.camposPersonalizadosEtapa || []).find((x) => this.chave(x.nome) === this.chave(c.nome)) || {}).valor;
+    return {
+      naEtapa: this.chave((t.kanbanStatus || {}).descricao) === this.chave(nome),
+      faltam: campos.filter((c) => this.chave(valor(c)) !== this.chave(c.valor)).map((c) => c.nome)
+    };
   },
 
   html(texto) {
