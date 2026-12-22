@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Novo atendimento</title>
+<style>
+  body { font: 13px system-ui, sans-serif; margin: 0; color: #222; background: #f6f7f9; }
+  header { background: #f26522; color: #fff; padding: 10px 14px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+  header button { background: none; border: 1px solid #fff; color: #fff; border-radius: 4px; padding: 3px 8px; }
+  main { padding: 12px 14px 90px; max-width: 640px; margin: auto; }
+  section { background: #fff; border: 1px solid #dde1e7; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+  h2 { font-size: 13px; margin: 0 0 6px; }
+  label { display: block; font-size: 11px; font-weight: 600; margin: 8px 0 3px; }
+  label.ck { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; margin: 6px 12px 0 0; }
+  input:not([type=checkbox]):not([type=radio]), select, textarea { width: 100%; box-sizing: border-box; padding: 6px; font: 13px system-ui; border: 1px solid #c3c9d2; border-radius: 4px; }
+  textarea { resize: vertical; }
+  button { padding: 7px 10px; cursor: pointer; font: 13px system-ui; }
+  .duas { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+  .linha { display: flex; gap: 6px; } .linha > button { flex: none; }
+  .nota { color: #555; font-size: 12px; margin: 5px 0 0; }
+  .principal { background: #f26522; color: #fff; border: 0; border-radius: 5px; font-weight: 600; }
+  .principal:disabled { opacity: .5; cursor: default; }
+  footer { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid #dde1e7; padding: 9px 14px; }
+  footer > div { max-width: 640px; margin: auto; display: flex; gap: 10px; align-items: center; }
+  #st { flex: 1; font-size: 12px; max-height: 66px; overflow: auto; white-space: pre-line; }
+  #st.erro { color: #b3261e; font-weight: 600; }
+  [hidden] { display: none !important; }
+</style>
+<header><span>Novo atendimento</span><span><button id="limpar">Limpar</button> <button id="opcoes">Opções</button></span></header>
+<main>
+  <section>
+    <h2>1. Ligação</h2>
+    <div class="linha"><select id="ligacao"></select><button id="lerLig" title="Ler o GoTo de novo">↻</button></div>
+    <div class="duas">
+      <div><label for="hora">Atendi às</label><input id="hora" placeholder="11:51" maxlength="5"></div>
+      <div><label for="duracao">Durou (min:seg)</label><input id="duracao" placeholder="06:31" maxlength="8"></div>
+    </div>
+    <p class="nota" id="notaLig"></p>
+  </section>
+
+  <section>
+    <h2>2. Ticket</h2>
+    <label class="ck"><input type="radio" name="modo" value="novo" checked> Criar ticket novo</label>
+    <label class="ck"><input type="radio" name="modo" value="existente"> O ticket já existe</label>
+    <div id="blocoExistente" hidden>
+      <label for="numero">Número do ticket</label>
+      <div class="linha"><input id="numero" inputmode="numeric"><button id="carregar">Buscar</button></div>
+      <p class="nota" id="notaTicket"></p>
+    </div>
+    <div id="blocoNovo">
+      <label for="busca">Cliente (nome ou CNPJ)</label>
+      <div class="linha"><input id="busca"><button id="buscar">Buscar</button></div>
+      <div class="duas">
+        <div><label for="organizacao">Organização</label><select id="organizacao"></select></div>
+        <div><label for="contato">Contato</label><select id="contato"></select></div>
+        <div><label for="categoria">Categoria</label><select id="categoria"></select></div>
+        <div><label for="tipo">Tipo de ticket</label><select id="tipo"></select></div>
+        <div><label for="prioridade">Prioridade</label><select id="prioridade"></select></div>
+        <div><label>&nbsp;</label><button id="atualizar">Atualizar listas</button></div>
+      </div>
+      <label class="ck" id="rotuloMim"><input type="checkbox" id="mim" checked> Atribuir a mim</label>
+    </div>
+  </section>
+
+  <section>
+    <h2>3. O que aconteceu</h2>
+    <textarea id="relato" rows="3" placeholder="Ex.: certificado vencido, gerei um novo e testei a emissão"></textarea>
+    <p><button id="escrever" class="principal">Escrever com IA</button></p>
+  </section>
+
+  <section>
+    <h2>4. Revise</h2>
+    <div id="blocoTextos">
+      <label for="titulo">Título</label><input id="titulo">
+      <label for="descricao">Descrição</label><textarea id="descricao" rows="4"></textarea>
+    </div>
+    <label class="ck"><input type="checkbox" id="fazPrivado" checked> Comentário INTERNO (só a equipe vê)</label>
+    <textarea id="privado" rows="4"></textarea>
+    <label class="ck"><input type="checkbox" id="fazPublico" checked> Comentário PÚBLICO (o cliente vê)</label>
+    <textarea id="publico" rows="6"></textarea>
+  </section>
+
+  <section>
+    <h2>5. Apontamento</h2>
+    <p class="nota">A API do Acelerato não cria apontamento. Clique para copiar e cole no ticket.</p>
+    <p class="linha"><button data-copiar="inicio">Início <b id="inicio">--:--</b></button><button data-copiar="termino">Término <b id="termino">--:--</b></button><button id="abrir" hidden>Abrir ticket</button></p>
+    <p class="nota"><button id="painel">Usar o painel na tela do ticket</button> Ele tenta preencher o apontamento e escreve o comentário interno de novo; use só se ainda não criou o interno por aqui.</p>
+  </section>
+</main>
+<footer><div><span id="st">Carregando...</span><button id="criar" class="principal">Criar tudo</button></div></footer>
+<script src="defaults.js"></script>
+<script src="api.js"></script>
+<script src="atendimento.js"></script>
+</html>

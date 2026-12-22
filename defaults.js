@@ -15,6 +15,7 @@ self.HD_DEFAULTS = {
   modeloIA: "openai/gpt-oss-120b",
   privadoVia: "apontamento", // ou "comentario"
   tipoApontamento: "Suporte",
+  aceleratoUrl: "https://deltacon.acelerato.com",
   selPrivado: "",
   selPublico: ""
 };

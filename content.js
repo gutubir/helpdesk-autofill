@@ -410,7 +410,7 @@
   // ou que o privado preenchido ainda esteja aberto esperando o envio. Para esconder, use o ×.
   window.__hdAutofill = {
     clicar: () => {
-      host.hidden = false;
+      host.style.display = "block";
       const esperandoEnvio = fase === "privado" && mesmoTicket() && editor.el && editor.el.isConnected && visivel(editor.el);
       const j = fase === "apontamento" && janelaApontamento();
       if (!ocupado && !esperandoEnvio && !(j && numeroConfere(j))) iniciar();
@@ -420,7 +420,8 @@
     const off = $("bd").classList.toggle("off");
     $("min").textContent = off ? "+" : "–";
   };
-  $("close").onclick = () => { host.hidden = true; };
+  // display em vez de hidden: o "all:initial" do painel anula o atributo hidden.
+  $("close").onclick = () => { host.style.display = "none"; };
 
   async function abrirEditor(tipo, cfg) {
     const sel = tipo === "privado" ? cfg.selPrivado : cfg.selPublico;

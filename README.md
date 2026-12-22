@@ -1,12 +1,13 @@
 # Helpdesk Autofill
 
-Extensão de navegador (Chrome/Edge) para o helpdesk no Acelerato. Lê o ticket aberto na tela e preenche os comentários sozinha.
+Extensão de navegador (Chrome/Edge) para o helpdesk no Acelerato. A partir de uma frase, cria o ticket e os comentários do atendimento.
 
-- Abre um **apontamento** com um resumo escrito por IA e o horário da ligação lido na lista de Chamadas do GoTo.
-- Em seguida, pelo botão "Abrir público", preenche o **comentário público** no padrão "Bom dia! / Conforme atendimento, ... / Atte.".
-- O envio é sempre manual: nada é enviado sem o seu clique.
+- A IA escreve título, descrição, **comentário interno** e **comentário público**.
+- Tudo é revisado em uma tela só e gravado pela [API oficial do Acelerato](https://api.acelerato.com) com um clique.
+- Lê a hora e a duração da ligação na lista de Chamadas do GoTo e calcula início e término do apontamento. A API não cria apontamentos, então ele é lançado no ticket.
+- Nada é gravado sem o seu clique.
 - Usa a IA da Groq, com chave do plano gratuito. Sem chave, usa modelos fixos de texto.
-- Com a IA ligada, o texto do ticket é enviado à Groq quando você clica no H.
+- O que você escreve e os dados do ticket são enviados à Groq para gerar os textos.
 
 ## Instalar
 
@@ -21,16 +22,22 @@ Extensão de navegador (Chrome/Edge) para o helpdesk no Acelerato. Lê o ticket 
 
 A chave fica só no navegador. Nunca coloque a chave no código.
 
+## Ligar o Acelerato
+
+Em **Opções**, preencha o e-mail e o token de API do seu usuário e clique em **Salvar e testar o Acelerato**. O token fica só no navegador. Sem ele, a extensão usa o painel antigo, que preenche a página do ticket.
+
 ## Usar
 
-Com o ticket aberto, clique no **H** (ou use `Alt+Shift+H`). Detalhes em [LEIA-ME.txt](LEIA-ME.txt).
+Clique no **H** (ou use `Alt+Shift+H`). Detalhes em [LEIA-ME.txt](LEIA-ME.txt).
 
 ## Arquivos
 
 | Arquivo | Função |
 |---|---|
 | `manifest.json` | Configuração da extensão (Manifest V3) |
-| `background.js` | Injeta o painel, chama a IA (instruções ficam aqui) e lê as ligações do GoTo |
-| `content.js` | Lê o ticket, monta os textos e preenche os editores do Acelerato |
+| `atendimento.html` / `atendimento.js` | Tela de novo atendimento |
+| `api.js` | Acesso à API do Acelerato |
+| `background.js` | Abre a tela ou o painel, chama a IA (instruções ficam aqui) e lê as ligações do GoTo |
+| `content.js` | Painel antigo: lê o ticket, monta os textos e preenche os editores do Acelerato |
 | `defaults.js` | Modelos padrão dos comentários e frases rápidas |
-| `options.html` / `options.js` | Página de opções (chave da IA, modelos, frases) |
+| `options.html` / `options.js` | Página de opções (token do Acelerato, chave da IA, modelos, frases) |

@@ -1,4 +1,5 @@
-// Clique no ícone (ou Alt+Shift+H) abre o painel só na aba atual.
+// Clique no ícone (ou Alt+Shift+H): com o token do Acelerato configurado, abre a tela de atendimento;
+// sem ele, abre o painel antigo na aba atual.
 importScripts("defaults.js");
 
 // Normalmente o painel fica na página principal, que enxerga os iframes do mesmo site.
@@ -16,14 +17,36 @@ async function frameDoTicket(tabId) {
   return f ? f.frameId : 0;
 }
 
-chrome.action.onClicked.addListener(async (tab) => {
+async function abrirPainel(tabId) {
+  await chrome.scripting.executeScript({ target: { tabId, frameIds: [await frameDoTicket(tabId)] }, files: ["defaults.js", "content.js"] });
+}
+
+async function abrirAtendimento(tab) {
+  let ticket = "";
+  try {
+    const u = new URL(tab.url);
+    if (u.hostname.endsWith(".acelerato.com")) ticket = (u.searchParams.get("ticketKey") || "").replace(/\D/g, "");
+  } catch (_) {}
+  const pagina = chrome.runtime.getURL("atendimento.html");
+  const [aberta] = await chrome.runtime.getContexts({ contextTypes: ["TAB"] }).then((l) => l.filter((c) => (c.documentUrl || "").startsWith(pagina)));
+  if (aberta) {
+    await chrome.windows.update(aberta.windowId, { focused: true });
+    await chrome.tabs.update(aberta.tabId, { active: true });
+    return chrome.runtime.sendMessage({ type: "contexto", ticket, aba: tab.id }).catch(() => {});
+  }
+  await chrome.windows.create({ url: `${pagina}?ticket=${ticket}&aba=${tab.id}`, type: "popup", width: 560, height: 860 });
+}
+
+async function aoClicar(tab) {
   if (!tab.id) return;
   try {
-    await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [await frameDoTicket(tab.id)] }, files: ["defaults.js", "content.js"] });
+    const { tokenAcelerato } = await chrome.storage.local.get({ tokenAcelerato: "" });
+    await (tokenAcelerato ? abrirAtendimento(tab) : abrirPainel(tab.id));
   } catch (e) {
     console.warn("Helpdesk Autofill: não foi possível abrir nesta página.", e);
   }
-});
+}
+chrome.action.onClicked.addListener(aoClicar);
 
 // =================== IA generativa (Groq) ===================
 // A chave fica só no armazenamento da extensão e é usada apenas aqui, nunca na página do ticket.
@@ -52,6 +75,21 @@ const ESQUEMA = {
   additionalProperties: false
 };
 
+const INSTRUCOES_ATENDIMENTO = INSTRUCOES
+  .replace("Você recebe os dados e o texto da página de um ticket. A descrição costuma ser escrita", "Você recebe o relato do analista sobre um atendimento por telefone e, às vezes, os dados do ticket. O relato costuma ser escrito")
+  .replace("Produza dois textos:", `Produza quatro textos:
+- "titulo": até 80 caracteres, dizendo o problema ou pedido, sem o nome do cliente.
+- "descricao": de 1 a 4 frases com o que o cliente relatou ou pediu, sem a solução. O cliente pode ver.`)
+  .replace("Se a tratativa do analista for informada, ela", "O relato do analista");
+const ESQUEMA_ATENDIMENTO = {
+  type: "object",
+  properties: Object.fromEntries(["titulo", "descricao", "privado", "publico"].map((k) => [k, { type: "string" }])),
+  required: ["titulo", "descricao", "privado", "publico"],
+  additionalProperties: false
+};
+// Não manda para a IA valores do tipo "senha: xyz".
+const semSenha = (s) => (s || "").replace(/\b(senha|password|pwd)(\s*[:=]\s*)\S+/gi, "$1$2[oculta]");
+
 function erroAmigavel(status, detalhe) {
   if (status === 401) return "chave da IA inválida. Confira em Opções";
   if (status === 429) return "limite gratuito da IA atingido. Aguarde um pouco e tente de novo";
@@ -59,15 +97,24 @@ function erroAmigavel(status, detalhe) {
   return `a IA respondeu com erro ${status}${detalhe ? ": " + detalhe.slice(0, 150) : ""}`;
 }
 
-async function gerarComIA(t) {
-  const { chaveIA, modeloIA } = await chrome.storage.local.get({ chaveIA: "", modeloIA: HD_DEFAULTS.modeloIA });
-  if (!chaveIA) return { ok: false, semChave: true, erro: "IA não configurada" };
+function gerarAtendimento(d) {
+  return chamarIA(INSTRUCOES_ATENDIMENTO, ESQUEMA_ATENDIMENTO, semSenha(
+    `Contato: ${d.contato || "-"}\nOrganização: ${d.organizacao || "-"}\nTítulo do ticket: ${d.titulo || "-"}\n\n` +
+    `<descricao_do_ticket>\n${d.descricao || "-"}\n</descricao_do_ticket>\n\n<relato_do_analista>\n${d.relato || "-"}\n</relato_do_analista>`));
+}
 
-  const usuario =
+function gerarComIA(t) {
+  return chamarIA(INSTRUCOES, ESQUEMA,
     `Contato: ${t.contato || "-"}\nOrganização: ${t.organizacao || "-"}\nTítulo: ${t.titulo || "-"}\n\n` +
     `<descricao>\n${t.descricao || "-"}\n</descricao>\n\n` +
     `<tratativa_do_analista>\n${t.tratativa || "(não informada)"}\n</tratativa_do_analista>\n\n` +
-    `<pagina>\n${t.pagina || "-"}\n</pagina>`;
+    `<pagina>\n${t.pagina || "-"}\n</pagina>`);
+}
+
+async function chamarIA(instrucoes, esquema, usuario) {
+  const { chaveIA, modeloIA } = await chrome.storage.local.get({ chaveIA: "", modeloIA: HD_DEFAULTS.modeloIA });
+  if (!chaveIA) return { ok: false, semChave: true, erro: "IA não configurada" };
+
   let r;
   try {
     r = await fetch(URL_IA, {
@@ -80,8 +127,8 @@ async function gerarComIA(t) {
         max_completion_tokens: 1500,
         reasoning_effort: "low",
         include_reasoning: false,
-        response_format: { type: "json_schema", json_schema: { name: "comentarios", strict: true, schema: ESQUEMA } },
-        messages: [{ role: "system", content: INSTRUCOES }, { role: "user", content: usuario }]
+        response_format: { type: "json_schema", json_schema: { name: "comentarios", strict: true, schema: esquema } },
+        messages: [{ role: "system", content: instrucoes }, { role: "user", content: usuario }]
       })
     });
   } catch (e) {
@@ -93,8 +140,9 @@ async function gerarComIA(t) {
   }
   try {
     const o = JSON.parse((await r.json()).choices[0].message.content);
-    if (!o.privado.trim() || !o.publico.trim()) throw new Error("vazio");
-    return { ok: true, privado: o.privado.trim(), publico: o.publico.trim() };
+    const textos = Object.fromEntries(esquema.required.map((k) => [k, o[k].trim()]));
+    if (Object.values(textos).some((v) => !v)) throw new Error("vazio");
+    return { ok: true, ...textos };
   } catch (_) {
     return { ok: false, erro: "a IA devolveu uma resposta incompleta" };
   }
@@ -166,6 +214,14 @@ chrome.runtime.onMessage.addListener((msg, _remetente, responder) => {
     return true;
   }
   if (msg.type === "opcoes") chrome.runtime.openOptionsPage();
+  if (msg.type === "painel") {
+    abrirPainel(msg.aba).then(() => responder({ ok: true }), () => responder({ ok: false }));
+    return true;
+  }
+  if (msg.type === "iaAtendimento") {
+    gerarAtendimento(msg.dados).then(responder, () => responder({ ok: false, erro: "falha inesperada na IA" }));
+    return true;
+  }
   if (msg.type === "ia") {
     gerarComIA(msg.ticket).then(responder, () => responder({ ok: false, erro: "falha inesperada na IA" }));
     return true;

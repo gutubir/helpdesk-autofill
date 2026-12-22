@@ -1,4 +1,4 @@
-HELPDESK AUTOFILL 5.0 - comentários escritos por IA, nada é enviado sozinho
+HELPDESK AUTOFILL 6.0 - ticket e comentários escritos por IA, nada é gravado sem o seu clique
 
 INSTALAR (Chrome ou Edge)
 1. Deixe esta pasta em um lugar fixo do computador.
@@ -14,26 +14,26 @@ LIGAR A IA (uma vez só)
 Com a IA ligada, o texto do ticket é enviado à Groq quando você clica no H.
 Sem chave, a extensão usa um texto padrão e nada sai do computador.
 
-USAR - com o ticket aberto no Acelerato e o GoTo aberto em Ligações > Chamadas
-1. Clique no "H" (ou Alt+Shift+H). A extensão lê o ticket, escreve os textos, abre
-   Apontamentos > Adicionar apontamento e preenche:
-   - Tipo de apontamento: Suporte (dá para mudar em Opções);
-   - Início e Término: horário e duração da ligação no GoTo;
-   - aba Comentário no ticket: o texto privado.
-   O campo "O que eu fiz?" não é preenchido.
-2. Confira a ligação no painel. Se for outra, troque na lista: o horário muda junto.
-3. Clique em Salvar e escolha o comentário PRIVADO.
-4. No painel, clique em "Abrir público". Revise e clique em Enviar.
-5. Em outro ticket, clique no "H" de novo.
+LIGAR O ACELERATO (uma vez só)
+1. Em Opções, preencha o e-mail do seu usuário e o token da API do Acelerato.
+2. Clique em "Salvar e testar o Acelerato". O teste só consulta, não grava nada.
+O token vale como senha: não mande por mensagem nem em print.
 
-A ligação é escolhida pelo nome do cliente; sem nome parecido, usa a mais recente
-de hoje e avisa. A data do apontamento não é alterada.
+USAR - com o GoTo aberto em Ligações > Chamadas
+1. Clique no "H" (ou Alt+Shift+H). Abre a janela "Novo atendimento".
+   Se um ticket estiver aberto na tela, ela já vem com o número dele.
+2. Confira a ligação. Se não aparecer, digite a hora e a duração.
+3. Busque o cliente e escolha contato, categoria, tipo e prioridade.
+   Os três últimos ficam lembrados para o próximo atendimento.
+4. Escreva em uma frase o que aconteceu e clique em "Escrever com IA".
+5. Revise e clique em "Criar tudo": ticket, comentário interno e público.
+6. Lance o apontamento no ticket: Início e Término estão prontos para copiar.
+   (A API do Acelerato não cria apontamento.)
 
-Para voltar ao comentário privado comum: Opções > "Onde lançar o texto PRIVADO".
+Se algo falhar no meio, clique de novo: só é feito o que faltou.
 
-Opcional: escolha uma "Frase rápida" ou escreva a tratativa em "Ver/editar textos".
-"Gerar de novo" refaz os textos usando essa tratativa.
-
-SE ALGO NÃO FUNCIONAR
-"Ver/editar textos e etapas" > Diagnóstico copia um relatório da tela.
-O relatório tem só a estrutura da página, sem os textos do ticket.
+PAINEL ANTIGO
+Sem o token, o "H" abre o painel na página do ticket, que lê a tela e tenta
+preencher o apontamento e o comentário público. Com o token, ele continua no
+botão "Usar o painel na tela do ticket". Nele, "Ver/editar textos e etapas" >
+Diagnóstico copia um relatório da tela, sem os textos do ticket.

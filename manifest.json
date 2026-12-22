@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Helpdesk Autofill",
-  "version": "5.0.1",
-  "description": "Lê o ticket aberto na tela e monta os comentários privado e público para você revisar e enviar.",
+  "version": "6.0.0",
+  "description": "Cria o ticket e os comentários interno e público do atendimento, com textos de IA para você revisar.",
   "permissions": ["storage", "activeTab", "scripting", "clipboardWrite"],
   "host_permissions": ["https://api.groq.com/*", "https://*.acelerato.com/*", "https://app.goto.com/*"],
   "background": { "service_worker": "background.js" },

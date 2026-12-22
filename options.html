@@ -13,6 +13,17 @@
 </style>
 <h2>Helpdesk Autofill</h2>
 
+<label>E-mail do seu usuário no Acelerato</label>
+<input id="emailAcelerato" type="email" autocomplete="off">
+<label>Token da API do Acelerato</label>
+<input id="tokenAcelerato" type="password" autocomplete="off">
+<small>O token vale como senha: fica só neste navegador e é enviado só ao Acelerato. Com ele, o H abre a tela de atendimento.
+Sem ele, o H abre o painel antigo na página do ticket.</small>
+<label>Endereço do Acelerato</label>
+<input id="aceleratoUrl">
+<br><button id="testarApi">Salvar e testar o Acelerato</button>
+<pre id="testeApi"></pre>
+
 <label>Chave da IA (Groq, plano gratuito)</label>
 <input id="chaveIA" type="password" autocomplete="off" placeholder="gsk_...">
 <small>Crie em <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>. A chave fica só neste navegador.
@@ -24,7 +35,7 @@ Sem ela, nada sai do computador e a extensão usa os modelos fixos abaixo.</smal
 <label>Modelo da IA</label>
 <input id="modeloIA">
 
-<label>Onde lançar o texto PRIVADO</label>
+<label>Painel antigo: onde lançar o texto PRIVADO</label>
 <select id="privadoVia">
   <option value="apontamento">Em um apontamento, com o horário da ligação do GoTo</option>
   <option value="comentario">Em um comentário privado comum</option>
@@ -57,4 +68,5 @@ Linhas "Rótulo:" vazias e parênteses vazios são removidos.</small>
 
 <br><button id="salvar">Salvar</button> <button id="padrao">Restaurar padrões</button> <span id="ok"></span>
 <script src="defaults.js"></script>
+<script src="api.js"></script>
 <script src="options.js"></script>
