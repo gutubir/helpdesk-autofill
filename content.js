@@ -286,6 +286,13 @@
       .find((c) => visivel(c) && no.compareDocumentPosition(c) & 4);
   }
 
+  // Editor da aba "Comentário no ticket" (o campo "O que eu fiz?" fica de fora).
+  function editorDoApontamento(janela) {
+    const oque = campoApos(janela, "O que eu fiz?");
+    const achar = (sel) => raizes(janela).flatMap((r) => [...r.querySelectorAll(sel)]).find((e) => e !== oque && visivel(e));
+    return achar(".note-editable") || achar("[contenteditable='true']") || achar("textarea");
+  }
+
   function escrever(campo, valor) {
     campo.focus();
     const proto = { TEXTAREA: HTMLTextAreaElement, SELECT: HTMLSelectElement }[campo.tagName] || HTMLInputElement;
@@ -390,7 +397,7 @@
   let editor = { el: null, tipo: "" }; // último editor que a extensão abriu
   let aviso = "";
   let chamadas = [];
-  let textoApontado = ""; // o que a extensão escreveu em "O que eu fiz?"
+  let textoApontado = ""; // o que a extensão escreveu em "Comentário no ticket"
   let ocupado = false;
   let pubEditado = false;
   let monitor = null;
@@ -481,6 +488,26 @@
     return ini.value.slice(0, 5) === c.inicio && fim.value.slice(0, 5) === fimDaLigacao(c);
   }
 
+  // Escreve o texto privado na aba "Comentário no ticket". Devolve o que faltou, ou "".
+  async function comentarNoApontamento(janela) {
+    const COPIAR = "copie o texto em \"Ver/editar textos\" e cole em \"Comentário no ticket\"";
+    if (!editorDoApontamento(janela)) clicarTexto(/^Coment[aá]rio no ticket$/i, "Comentário no ticket");
+    const el = await esperar(() => editorDoApontamento(janela), 4000);
+    if (!el) return "não achei onde escrever o comentário, " + COPIAR;
+    const campo = "value" in el;
+    const atual = () => umaLinha(campo ? el.value : el.innerText);
+    if (atual() && atual() !== textoApontado) return "\"Comentário no ticket\" já tem um texto seu, então não mexi nele";
+    let texto = $("priv").value.trim(), corte = "";
+    if (campo && el.maxLength > 0 && texto.length > el.maxLength) {
+      texto = texto.slice(0, el.maxLength).replace(/\s+\S*$/, "");
+      corte = "o texto foi cortado porque o campo aceita só " + el.maxLength + " letras";
+    }
+    preencher(el, texto);
+    await espera(200);
+    textoApontado = atual();
+    return textoApontado === umaLinha(texto) ? corte : "o comentário não ficou preenchido, " + COPIAR;
+  }
+
   async function apontar(cfg, lig) {
     let j = janelaApontamento();
     if (!j) {
@@ -495,18 +522,7 @@
     }
     if (ticket.numero && j.numero !== ticket.numero) return st("A janela aberta é do ticket #" + j.numero + ". Feche ela e clique no H de novo.");
 
-    const oque = campoApos(j.el, "O que eu fiz?");
-    if (!oque) return st(aviso + "Não achei o campo \"O que eu fiz?\". Use Copiar.");
-    if (oque.value.trim() && oque.value !== textoApontado) return st("\"O que eu fiz?\" já tem um texto seu, então não mexi. Apague ele e clique em Gerar de novo.");
     const faltou = [];
-    let texto = umaLinha($("priv").value);
-    if (oque.maxLength > 0 && texto.length > oque.maxLength) {
-      texto = texto.slice(0, oque.maxLength).replace(/\s+\S*$/, "");
-      faltou.push("o texto foi cortado porque o campo aceita só " + oque.maxLength + " letras");
-    }
-    escrever(oque, texto);
-    textoApontado = oque.value;
-
     const tipo = campoApos(j.el, "Tipo de apontamento");
     const op = tipo && tipo.options && [...tipo.options].find((o) => normal(o.textContent) === normal(cfg.tipoApontamento));
     if (op) escrever(tipo, op.value); else faltou.push("escolha o tipo de apontamento");
@@ -514,6 +530,10 @@
     if (!lig.chamada) faltou.push("preencha o horário, porque " + lig.erro);
     else if (!(await porHorario(j.el, lig.chamada))) faltou.push("confira o horário, o campo não aceitou o preenchimento");
     else if (!lig.combinou) faltou.push("confira a ligação: nenhuma tem o nome deste cliente, usei a mais recente");
+
+    // Por último, para a janela ficar aberta no comentário, pronto para revisar.
+    const erro = await comentarNoApontamento(j.el);
+    if (erro) faltou.unshift(erro);
 
     fase = "apontamento";
     st(aviso + "Apontamento preenchido. " + (faltou.length ? "⚠ Atenção: " + faltou.join("; ") + ". " : "") +
@@ -548,7 +568,7 @@
           " Abra \"Ver/editar textos e etapas\", clique em Diagnóstico e envie o resultado para ajuste.");
         return;
       }
-      if (editoresVisiveis(cfg.selPrivado || ".note-editable")[0] && !(editor.tipo === "privado" && visivel(editor.el))) {
+      if (!janela && editoresVisiveis(cfg.selPrivado || ".note-editable")[0] && !(editor.tipo === "privado" && visivel(editor.el))) {
         st("Já existe um comentário aberto. Envie ou cancele ele e clique no H de novo.");
         return;
       }
@@ -611,7 +631,9 @@
     const c = chamadas[Number($("lig").value)];
     const j = janelaApontamento();
     if (!c || !j || !numeroConfere(j)) return st("Abra o apontamento deste ticket para trocar o horário.");
-    st((await porHorario(j.el, c)) ? "Horário trocado: " + c.inicio + " às " + fimDaLigacao(c) + "." : "O campo não aceitou o horário. Preencha à mão.");
+    const ok = await porHorario(j.el, c);
+    if (ok) clicarTexto(/^Coment[aá]rio no ticket$/i, "Comentário no ticket"); // volta para o comentário
+    st(ok ? "Horário trocado: " + c.inicio + " às " + fimDaLigacao(c) + "." : "O campo não aceitou o horário. Preencha à mão.");
   };
   $("bPriv").onclick = () => iniciar();
   $("bPub").onclick = () => abrirPublico();
@@ -666,6 +688,9 @@
       return p.join(" < ");
     };
     const rs = raizes();
+    const lig = await chrome.runtime.sendMessage({ type: "chamadas" }).catch(() => null);
+    const j = janelaApontamento();
+    const campo = (r) => { const c = campoApos(j.el, r); return c ? c.localName + ":" + c.type + ":" + String(c.className).slice(0, 60) + ":" + c.maxLength : null; };
     const out = JSON.stringify({
       versao: chrome.runtime.getManifest().version,
       leu: Object.fromEntries(Object.entries(t).map(([k, v]) => [k, typeof v === "string" ? v.length : v])),
@@ -678,7 +703,9 @@
       rotulos: ["Dados do Ticket", "Descrição", "Organização", "Comentários do Ticket"].map((l) => ({ l, onde: rs.flatMap((r) => acharTextos(l, r)).map(caminho) })),
       editores: todos(".note-editable,[contenteditable='true'],textarea").map((el) => ({ tag: el.tagName, classe: String(el.className).slice(0, 80), visivel: visivel(el) })),
       botoes: todos("button,a,[role=button]").filter(visivel).map((b) => umaLinha(b.innerText)).filter((x) => /^incluir coment/i.test(x)),
-      etapas: etapas().length
+      etapas: etapas().length,
+      goto: lig ? { ligacoes: (lig.chamadas || []).length, erro: lig.erro } : null,
+      apontamento: j && { inicio: campo("Início"), termino: campo("Término"), tipo: campo("Tipo de apontamento"), editor: !!editorDoApontamento(j.el) }
     }, null, 1);
     if (await copiar(out)) st("Diagnóstico copiado. Agora é só colar (Ctrl+V).");
     else { console.log(out); st("Não consegui copiar; veja o console (F12)."); }

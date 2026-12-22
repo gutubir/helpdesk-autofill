@@ -17,9 +17,10 @@ Sem chave, a extensão usa um texto padrão e nada sai do computador.
 USAR - com o ticket aberto no Acelerato e o GoTo aberto em Ligações > Chamadas
 1. Clique no "H" (ou Alt+Shift+H). A extensão lê o ticket, escreve os textos, abre
    Apontamentos > Adicionar apontamento e preenche:
-   - O que eu fiz?: o texto privado;
    - Tipo de apontamento: Suporte (dá para mudar em Opções);
-   - Início e Término: horário e duração da ligação no GoTo.
+   - Início e Término: horário e duração da ligação no GoTo;
+   - aba Comentário no ticket: o texto privado.
+   O campo "O que eu fiz?" não é preenchido.
 2. Confira a ligação no painel. Se for outra, troque na lista: o horário muda junto.
 3. Clique em Salvar e escolha o comentário PRIVADO.
 4. No painel, clique em "Abrir público". Revise e clique em Enviar.
