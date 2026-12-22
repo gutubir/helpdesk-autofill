@@ -1,4 +1,5 @@
 // Modelos padrão. Podem ser editados em Opções.
+// Com a IA ligada, ela escreve o privado inteiro e a {tratativa_frase} do público.
 // Campos: {saudacao} {numero} {titulo} {organizacao} {contato} {descricao}
 //         {tratativa} (como digitada, com ponto final)
 //         {tratativa_frase} (começa em minúscula e sem ponto, para "Conforme atendimento, ...")
@@ -11,7 +12,7 @@ self.HD_DEFAULTS = {
     "Orientado o procedimento na tela e o cliente conseguiu concluir.\n" +
     "Feito acesso remoto e ajustado o cadastro.\n" +
     "Tiradas as dúvidas do cliente sobre o processo.",
-  usarIA: true,
+  modeloIA: "openai/gpt-oss-120b",
   selPrivado: "",
   selPublico: ""
 };

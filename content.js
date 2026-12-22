@@ -1,17 +1,20 @@
 // Helpdesk Autofill - ao clicar no ícone: lê o ticket, abre o comentário PRIVADO com o resumo e,
 // quando você envia o privado, abre o PÚBLICO já preenchido.
-// Grátis: sem API paga. Nada é enviado sozinho: o clique em Enviar continua sendo seu.
+// Os textos são escritos por IA (chave em Opções); sem chave, usa um modelo fixo. Nada é enviado sozinho: o clique em Enviar continua sendo seu.
 (() => {
   if (window.top !== window) return;
-  if (window.__hdAutofill) { window.__hdAutofill.toggle(); return; }
+  if (window.__hdAutofill) { window.__hdAutofill.clicar(); return; }
 
   const DEFAULTS = self.HD_DEFAULTS;
   const LABELS = ["Organização", "Categoria", "Tipo de Ticket", "Tipo de Prioridade", "Origem", "Nome de contato", "Descrição"];
 
+  const visivel = (el) => el && el.offsetWidth * el.offsetHeight > 0;
+
   // =================== leitura do ticket ===================
+  // Só lê o que está visível: o Acelerato pode manter outros tickets abertos em abas escondidas.
   function byLabel(label) {
     const els = [...document.querySelectorAll("label,span,div,dt,th,b,strong,p,td")].filter(
-      (e) => e.children.length === 0 && e.textContent.trim() === label
+      (e) => e.children.length === 0 && e.textContent.trim() === label && visivel(e)
     );
     for (const e of els) {
       const n = e.nextElementSibling;
@@ -26,9 +29,23 @@
     return "";
   }
 
+  // Texto do ticket inteiro (dados, descrição e comentários), sem menus nem as outras abas.
+  function lerPagina() {
+    const titulo = (re) => [...document.querySelectorAll("h1,h2,h3,h4,h5,div,span,a,strong,b,label,p")]
+      .find((e) => e.children.length === 0 && re.test(e.textContent.trim()) && visivel(e));
+    const a = titulo(/^Dados do Ticket$/i);
+    const b = titulo(/^Coment[aá]rios do Ticket$/i);
+    let raiz = a;
+    while (raiz && b && !raiz.contains(b)) raiz = raiz.parentElement;
+    const txt = ((a && b && raiz) || document.body).innerText || "";
+    return semSenha(txt.replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim()).slice(0, 9000);
+  }
+  // Não manda para a IA valores do tipo "senha: xyz".
+  const semSenha = (s) => (s || "").replace(/\b(senha|password|pwd)(\s*[:=]\s*)\S+/gi, "$1$2[oculta]");
+
   function lerTicket() {
     const body = document.body.innerText || "";
-    const m = body.match(/#(\d+)\s*-\s*([^\n]+)/) || body.match(/Ticket\s*#(\d+)()/);
+    const m = body.match(/#(\d+)\s*-\s*([^\n]+)/) ;
     const descricao = byLabel("Descrição")
       .split("\n")
       .map((s) => s.trim())
@@ -117,45 +134,25 @@
       .trim();
   }
 
-  // IA local do Chrome (Gemini Nano), grátis. Só é usada se já estiver disponível no navegador.
-  async function gerarComIA(t) {
-    try {
-      if (typeof LanguageModel === "undefined") return null;
-      if ((await LanguageModel.availability()) !== "available") return null;
-      const s = await LanguageModel.create({
-        initialPrompts: [{
-          role: "system",
-          content:
-            "Você escreve comentários de ticket de helpdesk de ERP, em português do Brasil. " +
-            "Use só as informações dadas; não invente causa, teste ou solução. Responda exatamente neste formato:\n" +
-            "PRIVADO: <resumo do relato do cliente em 1 a 3 frases, em terceira pessoa, corrigindo acentos>\n" +
-            "PUBLICO: <uma frase curta, em minúscula, que completa 'Conforme atendimento, ...'>"
-        }]
-      });
-      const r = await Promise.race([
-        s.prompt(
-          `Contato: ${t.contato || "-"}\nOrganização: ${t.organizacao || "-"}\nDescrição do ticket:\n${t.descricao || "-"}\n` +
-          `Tratativa do analista: ${t.tratativa || "(não informada: diga que a situação foi verificada e o cliente orientado)"}`
-        ),
-        new Promise((_, no) => setTimeout(() => no(new Error("tempo")), 30000))
-      ]);
-      s.destroy && s.destroy();
-      const priv = (r.match(/PRIVADO:\s*([\s\S]*?)(?:\n\s*PUBLICO:|$)/i) || [])[1];
-      const pub = (r.match(/PUBLICO:\s*([\s\S]*)$/i) || [])[1];
-      if (!priv || !pub) return null;
-      return { relato: umaLinha(priv), frase: comoFrase(pub.split("\n")[0]) };
-    } catch (_) {
-      return null;
-    }
-  }
-
   async function gerar(t, cfg) {
-    const ia = cfg.usarIA ? await gerarComIA(t) : null;
-    const base = ia ? { ...t, descricao: ia.relato, tratativa: t.tratativa || ia.frase } : t;
+    let ia;
+    try {
+      ia = await chrome.runtime.sendMessage({
+        type: "ia",
+        ticket: { ...t, descricao: semSenha(t.descricao), tratativa: semSenha(t.tratativa), pagina: lerPagina() }
+      });
+    } catch (_) {}
+    ia = ia || { ok: false, erro: "a extensão foi atualizada. Recarregue a página do ticket" };
+    if (ia.ok) {
+      const frase = ia.publico.replace(/^conforme (?:o )?atendimento,?\s*/i, "");
+      return { privado: ia.privado, publico: aplicarModelo(cfg.modeloPublico, { ...t, tratativa: frase }), aviso: "" };
+    }
     return {
-      privado: aplicarModelo(cfg.modeloPrivado, base),
-      publico: aplicarModelo(cfg.modeloPublico, base),
-      origem: ia ? "IA local do Chrome" : "modelo"
+      privado: aplicarModelo(cfg.modeloPrivado, t),
+      publico: aplicarModelo(cfg.modeloPublico, t),
+      aviso: ia.semChave
+        ? "⚠ IA não configurada: usei o texto padrão. Clique em Opções e cole sua chave. "
+        : "⚠ Usei o texto padrão porque " + ia.erro + ". "
     };
   }
 
@@ -167,15 +164,9 @@
     });
     return docs;
   }
-  const visivel = (el) => el && el.offsetWidth * el.offsetHeight > 0;
-
-  function editorAberto(seletor) {
-    for (const d of docsAcessiveis()) {
-      const lista = seletor ? d.querySelectorAll(seletor) : d.querySelectorAll(".note-editable, [contenteditable='true'], textarea");
-      const ed = [...lista].find((el) => visivel(el) && !el.closest("#hd-autofill-host") && el.id !== "hd-autofill-host");
-      if (ed) return ed;
-    }
-    return null;
+  function editoresVisiveis(seletor) {
+    return docsAcessiveis().flatMap((d) => [...d.querySelectorAll(seletor)])
+      .filter((el) => visivel(el) && !el.closest("#hd-autofill-host"));
   }
 
   function botaoPorTexto(re) {
@@ -252,9 +243,9 @@
         <div class="tk" id="tk"></div>
         <div class="lbl">Tratativa para o público (opcional)</div>
         <select id="frases"><option value="">Frases rápidas...</option></select>
-        <div class="row"><button id="bPriv">Privado de novo</button><button id="bPub">Abrir público agora</button></div>
+        <div class="row"><button id="bPriv">Gerar de novo</button><button id="bPub">Abrir público agora</button></div>
         <details>
-          <summary>Ver/editar textos, etapas e opções</summary>
+          <summary>Ver/editar textos e etapas</summary>
           <textarea id="trat" rows="2" placeholder="o que foi feito (opcional)"></textarea>
           <div class="lbl">Comentário privado <button data-copy="priv">Copiar</button></div>
           <textarea id="priv" rows="4"></textarea>
@@ -262,8 +253,9 @@
           <textarea id="pub" rows="5"></textarea>
           <div class="lbl">Etapa do ticket</div>
           <div class="row"><select id="etapa"><option value="">(não mudar)</option></select><button id="avancar" style="flex:0 0 auto">Ir</button></div>
-          <div class="row"><button id="diag">Diagnóstico</button><button id="opt">Opções</button></div>
+          <div class="row"><button id="diag">Diagnóstico</button></div>
         </details>
+        <button id="opt">Opções</button>
       </div>
     </div>`;
   document.documentElement.appendChild(host);
@@ -274,11 +266,21 @@
 
   let ticket = null;
   let fase = "";          // "privado" -> aguardando envio do privado; "publico" -> feito
-  let editorPrivado = null;
+  let editor = { el: null, tipo: "" }; // último editor que a extensão abriu
+  let aviso = "";
+  let ocupado = false;
   let pubEditado = false;
   let monitor = null;
 
-  window.__hdAutofill = { toggle: () => (host.hidden = !host.hidden) };
+  const idTicket = (t) => [t.organizacao, t.contato, t.descricao].join("|");
+  const mesmoTicket = () => !!ticket && idTicket(lerTicket()) === idTicket(ticket);
+
+  // Clique no H com o painel já criado: em outro ticket gera de novo; no mesmo, mostra/esconde.
+  window.__hdAutofill = {
+    clicar: () => {
+      if (!mesmoTicket()) { host.hidden = false; iniciar(); } else host.hidden = !host.hidden;
+    }
+  };
   $("min").onclick = () => {
     const off = $("bd").classList.toggle("off");
     $("min").textContent = off ? "+" : "–";
@@ -287,45 +289,62 @@
 
   async function abrirEditor(tipo, cfg) {
     const sel = tipo === "privado" ? cfg.selPrivado : cfg.selPublico;
-    let el = editorAberto(sel);
-    if (el) return { el, jaAberto: true };
+    const aberto = editoresVisiveis(sel || ".note-editable")[0];
+    if (aberto) {
+      // Só reaproveita o editor que a própria extensão abriu para este tipo: assim o texto
+      // privado nunca vai parar no comentário público, nem apaga algo que você digitou.
+      return editor.el === aberto && editor.tipo === tipo ? { el: aberto } : { erro: "Já existe um comentário aberto. Envie ou cancele ele e clique de novo." };
+    }
     const botao = botaoPorTexto(tipo === "privado" ? /^Incluir Coment[aá]rio Privado$/i : /^Incluir Coment[aá]rio$/i);
-    if (!botao) return { el: null };
+    if (!botao) return { erro: "Não achei o botão de incluir comentário. Use Copiar ou o Diagnóstico." };
+    const geral = ".note-editable,[contenteditable='true'],textarea";
+    const antes = new Set(editoresVisiveis(geral));
     botao.click();
-    el = await esperar(() => editorAberto(sel), 6000);
-    return { el, jaAberto: false };
+    const el = await esperar(() => sel
+      ? editoresVisiveis(sel)[0]
+      : editoresVisiveis(".note-editable")[0] || editoresVisiveis(geral).find((e) => !antes.has(e)), 6000);
+    return el ? { el } : { erro: "O editor de comentário não abriu. Use Copiar ou o Diagnóstico." };
   }
 
   async function colocar(tipo) {
     const cfg = await config();
-    const texto = $(tipo === "privado" ? "priv" : "pub").value;
-    const nome = tipo === "privado" ? "PRIVADO" : "PÚBLICO";
-    st("Abrindo o comentário " + nome + "...");
-    const { el, jaAberto } = await abrirEditor(tipo, cfg);
-    if (!el) { st("Não achei o botão/editor do comentário " + nome + ". Use Copiar ou o Diagnóstico."); return null; }
-    preencher(el, texto);
+    st("Abrindo o comentário " + (tipo === "privado" ? "PRIVADO" : "PÚBLICO") + "...");
+    const { el, erro } = await abrirEditor(tipo, cfg);
+    if (!el) { st(aviso + erro); return false; }
+    editor = { el, tipo };
+    preencher(el, $(tipo === "privado" ? "priv" : "pub").value);
     el.scrollIntoView({ block: "center" });
-    return { el, jaAberto };
+    return true;
   }
 
   async function iniciar() {
-    const cfg = await config();
-    ticket = lerTicket();
-    ticket.tratativa = $("trat").value.trim();
-    $("tk").textContent = `#${ticket.numero || "?"} · ${ticket.organizacao || "organização?"} · ${ticket.contato || "contato?"}`;
-    if (!ticket.descricao) { st("Não encontrei a Descrição do ticket. Use o Diagnóstico."); return; }
-    st("Gerando o resumo...");
-    const r = await gerar(ticket, cfg);
-    $("priv").value = r.privado;
-    $("pub").value = r.publico;
-    pubEditado = false;
-    const res = await colocar("privado");
-    if (!res) return;
-    editorPrivado = res.el;
-    fase = "privado";
-    st((res.jaAberto ? "Usei o editor que já estava aberto (confira se é o PRIVADO). " : "") +
-       "Resumo no comentário PRIVADO (" + r.origem + "). Revise e clique em Enviar: o público abre sozinho em seguida.");
-    vigiar();
+    if (ocupado) return;
+    ocupado = true;
+    clearInterval(monitor);
+    try {
+      const cfg = await config();
+      const lido = lerTicket();
+      // Ticket novo: não carrega a tratativa do anterior.
+      if (ticket && idTicket(ticket) !== idTicket(lido)) $("trat").value = "";
+      ticket = lido;
+      ticket.tratativa = $("trat").value.trim();
+      fase = aviso = $("priv").value = $("pub").value = "";
+      pubEditado = false;
+      $("tk").textContent = `#${ticket.numero || "?"} · ${ticket.organizacao || "organização?"} · ${ticket.contato || "contato?"}`;
+      if (!ticket.descricao) { st("Não encontrei a Descrição do ticket. Use o Diagnóstico."); return; }
+      st("Lendo o ticket e escrevendo os comentários...");
+      const r = await gerar(ticket, cfg);
+      $("priv").value = r.privado;
+      $("pub").value = r.publico;
+      aviso = r.aviso;
+      if (!mesmoTicket()) { st("Você mudou de ticket enquanto eu escrevia. Clique no H de novo."); return; }
+      if (!(await colocar("privado"))) return;
+      fase = "privado";
+      st(aviso + "Comentário PRIVADO preenchido. Revise e clique em Enviar: o público abre sozinho em seguida.");
+      vigiar();
+    } finally {
+      ocupado = false;
+    }
   }
 
   // Quando o editor do privado fecha (você enviou), abre o público.
@@ -333,23 +352,31 @@
     clearInterval(monitor);
     monitor = setInterval(async () => {
       if (fase !== "privado") return clearInterval(monitor);
-      if (editorPrivado && editorPrivado.isConnected && visivel(editorPrivado)) return;
+      if (editor.el && editor.el.isConnected && visivel(editor.el)) return;
       clearInterval(monitor);
-      fase = "publico";
       await new Promise((ok) => setTimeout(ok, 800)); // deixa a tela atualizar
+      if (fase !== "privado") return;
+      // O editor também some ao trocar de aba: nesse caso não abre nada no outro ticket.
+      if (!(await esperar(mesmoTicket, 5000))) { fase = ""; return st("Você saiu do ticket. Volte nele e clique em \"Abrir público agora\"."); }
       await abrirPublico();
     }, 500);
   }
 
   async function abrirPublico() {
-    fase = "publico";
-    clearInterval(monitor);
-    if (!pubEditado) {
-      ticket.tratativa = $("trat").value.trim() || ticket.tratativa;
-      if ($("trat").value.trim()) $("pub").value = aplicarModelo((await config()).modeloPublico, ticket);
+    if (ocupado) return;
+    if (!ticket || !$("pub").value) return st("Gere os textos primeiro.");
+    if (!mesmoTicket()) return st("Este não é o ticket dos textos gerados. Clique no H para gerar os deste.");
+    ocupado = true;
+    try {
+      const trat = $("trat").value.trim();
+      if (!pubEditado && trat) $("pub").value = aplicarModelo((await config()).modeloPublico, { ...ticket, tratativa: trat });
+      if (!(await colocar("publico"))) return;
+      fase = "publico";
+      clearInterval(monitor);
+      st(aviso + "Comentário PÚBLICO preenchido. Revise e clique em Enviar (ou \"Enviar e mudar de etapa\").");
+    } finally {
+      ocupado = false;
     }
-    const res = await colocar("publico");
-    if (res) st("Comentário PÚBLICO preenchido. Revise e clique em Enviar (ou \"Enviar e mudar de etapa\").");
   }
 
   // ---------- ações do painel ----------

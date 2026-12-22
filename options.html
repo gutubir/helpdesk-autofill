@@ -7,12 +7,24 @@
   input, textarea { width: 100%; padding: 7px; box-sizing: border-box; font: 13px system-ui; }
   small { color: #666; }
   code { background: #f2f2f2; padding: 0 3px; }
+  pre { white-space: pre-wrap; background: #f6f7f9; padding: 8px; font: 13px system-ui; }
+  pre:empty { display: none; }
   button { margin-top: 18px; padding: 8px 16px; }
 </style>
 <h2>Helpdesk Autofill</h2>
-<p><small>Funciona 100% no navegador, sem API e sem custo. Nenhum texto do ticket sai do computador.</small></p>
 
-<label>Modelo do comentário PRIVADO</label>
+<label>Chave da IA (Groq, plano gratuito)</label>
+<input id="chaveIA" type="password" autocomplete="off" placeholder="gsk_...">
+<small>Crie em <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>. A chave fica só neste navegador.
+Com ela, ao clicar no H o texto do ticket (dados, descrição e comentários) é enviado à Groq para escrever os comentários.
+Sem ela, nada sai do computador e a extensão usa os modelos fixos abaixo.</small>
+<br><button id="testar">Salvar e testar a IA</button>
+<pre id="teste"></pre>
+
+<label>Modelo da IA</label>
+<input id="modeloIA">
+
+<label>Modelo do comentário PRIVADO (usado sem IA)</label>
 <textarea id="modeloPrivado" rows="4"></textarea>
 
 <label>Modelo do comentário PÚBLICO</label>
@@ -21,9 +33,6 @@
 <code>{contato}</code> <code>{descricao}</code> <code>{tratativa}</code> (como digitada) e
 <code>{tratativa_frase}</code> (em minúscula, sem ponto, para usar depois de "Conforme atendimento,").
 Linhas "Rótulo:" vazias e parênteses vazios são removidos.</small>
-
-<label><input type="checkbox" id="usarIA" style="width:auto"> Usar a IA local do Chrome (Gemini Nano) quando estiver disponível</label>
-<small>Grátis e roda no seu computador. Se o Chrome não tiver a IA, usa o modelo acima. <span id="iaStatus"></span></small>
 
 <label>Frases rápidas de tratativa (uma por linha)</label>
 <textarea id="tratativas" rows="6"></textarea>

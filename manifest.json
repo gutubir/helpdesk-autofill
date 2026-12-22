@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Helpdesk Autofill",
-  "version": "3.0.0",
-  "description": "Lê o ticket aberto na tela e monta os comentários privado e público para você revisar e enviar. Grátis, sem API.",
+  "version": "4.0.0",
+  "description": "Lê o ticket aberto na tela e monta os comentários privado e público para você revisar e enviar.",
   "permissions": ["storage", "activeTab", "scripting", "clipboardWrite"],
+  "host_permissions": ["https://api.groq.com/*"],
   "background": { "service_worker": "background.js" },
   "action": { "default_title": "Helpdesk Autofill (Alt+Shift+H)" },
   "commands": {

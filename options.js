@@ -3,37 +3,45 @@ const ids = Object.keys(defaults);
 const $ = (id) => document.getElementById(id);
 
 function mostrar(cfg) {
-  ids.forEach((id) => ($(id).type === "checkbox" ? ($(id).checked = cfg[id]) : ($(id).value = cfg[id])));
+  ids.forEach((id) => ($(id).value = cfg[id]));
 }
 function aviso(t) {
   $("ok").textContent = t;
-  setTimeout(() => ($("ok").textContent = ""), 1500);
+  setTimeout(() => ($("ok").textContent = ""), 2500);
 }
 
-chrome.storage.local.get(defaults).then(mostrar);
+// A chave fica fora dos padrões para "Restaurar padrões" não apagar e a página do ticket não ler.
+chrome.storage.local.get({ ...defaults, chaveIA: "" }).then((cfg) => {
+  mostrar(cfg);
+  $("chaveIA").value = cfg.chaveIA;
+});
 
-$("salvar").onclick = async () => {
-  const cfg = {};
-  ids.forEach((id) => (cfg[id] = $(id).type === "checkbox" ? $(id).checked : $(id).value.trim()));
-  if (!cfg.modeloPrivado) cfg.modeloPrivado = defaults.modeloPrivado;
-  if (!cfg.modeloPublico) cfg.modeloPublico = defaults.modeloPublico;
+async function salvar() {
+  const cfg = { chaveIA: $("chaveIA").value.trim() };
+  ids.forEach((id) => (cfg[id] = $(id).value.trim()));
+  ["modeloPrivado", "modeloPublico", "modeloIA"].forEach((id) => { if (!cfg[id]) cfg[id] = defaults[id]; });
   await chrome.storage.local.set(cfg);
-  aviso("Salvo.");
-};
+}
+
+$("salvar").onclick = async () => { await salvar(); aviso("Salvo."); };
 
 $("padrao").onclick = () => {
   mostrar(defaults);
   aviso("Padrões carregados. Clique em Salvar.");
 };
 
-// Mostra se a IA local do Chrome existe neste computador.
-(async () => {
-  let t = "IA local: não disponível neste Chrome.";
-  try {
-    if (typeof LanguageModel !== "undefined") {
-      const a = await LanguageModel.availability();
-      t = a === "available" ? "IA local: disponível." : a === "unavailable" ? "IA local: não suportada neste computador." : "IA local: precisa baixar o modelo (" + a + ").";
+// Testa a IA com um ticket fictício.
+$("testar").onclick = async () => {
+  await salvar();
+  $("teste").textContent = "Testando...";
+  const r = await chrome.runtime.sendMessage({
+    type: "ia",
+    ticket: {
+      contato: "Maria", organizacao: "EMPRESA TESTE", titulo: "Erro na impressao",
+      descricao: "cliente nao consegue imprimir o relatorio de vendas. vi que a impressora padrao estava errada, ajustei e imprimiu certo."
     }
-  } catch (_) {}
-  $("iaStatus").textContent = t;
-})();
+  });
+  $("teste").textContent = r.ok
+    ? "IA funcionando.\n\nPrivado: " + r.privado + "\n\nPúblico: Conforme atendimento, " + r.publico
+    : "Não funcionou: " + r.erro + ".";
+};

@@ -1,26 +1,31 @@
-HELPDESK AUTOFILL 3.0 - grátis, sem API paga, nada é enviado sozinho
+HELPDESK AUTOFILL 4.0 - comentários escritos por IA, nada é enviado sozinho
 
 INSTALAR (Chrome ou Edge)
-1. Extraia esta pasta em algum lugar fixo do computador.
+1. Deixe esta pasta em um lugar fixo do computador.
 2. Abra chrome://extensions, ligue o "Modo do desenvolvedor" e clique em
    "Carregar sem compactação" escolhendo a pasta helpdesk-autofill.
-   (Se já tinha uma versão anterior: troque a pasta e clique em ↻ na extensão.)
+   (Se já tinha uma versão anterior: troque a pasta, clique em ↻ na extensão
+   e recarregue a página do ticket.)
 3. Fixe o ícone "H" na barra (ícone de quebra-cabeça > alfinete).
 
+LIGAR A IA (uma vez só)
+1. Crie uma conta e uma chave em https://console.groq.com/keys (plano gratuito).
+2. No painel, clique em Opções, cole a chave e clique em "Salvar e testar a IA".
+Com a IA ligada, o texto do ticket é enviado à Groq quando você clica no H.
+Sem chave, a extensão usa um texto padrão e nada sai do computador.
+
 USAR - com o ticket aberto no Acelerato
-1. Clique no "H" (ou Alt+Shift+H). Sozinha, a extensão:
-   - lê organização, contato e descrição em "Dados do Ticket";
-   - clica em "Incluir Comentário Privado" e cola o resumo.
-2. Revise e clique em Enviar.
-3. Assim que o privado é enviado, ela clica em "Incluir Comentário" e cola o público:
-   Bom dia! / Conforme atendimento, ... / Atte.
-4. Revise e clique em Enviar (ou "Enviar e mudar de etapa").
+1. Clique no "H" (ou Alt+Shift+H). A extensão lê o ticket, escreve os textos e
+   abre o comentário PRIVADO já preenchido.
+2. Revise e clique em Enviar. O comentário PÚBLICO abre preenchido em seguida.
+3. Revise e clique em Enviar (ou "Enviar e mudar de etapa").
+4. Em outro ticket, clique no "H" de novo.
 
-Opcional: antes de enviar o privado, escolha uma "Frase rápida" no painel para dizer
-o que foi feito; o público já sai com ela. Sem frase, sai um texto genérico.
-
-OPÇÕES (no painel: "Ver/editar textos..." > Opções)
-- Modelos do privado e do público, frases rápidas, uso da IA local do Chrome.
+Opcional: escolha uma "Frase rápida" ou escreva a tratativa em "Ver/editar textos".
+"Gerar de novo" refaz os textos usando essa tratativa.
+Se já houver um comentário aberto, envie ou cancele antes: a extensão não escreve
+por cima dele.
 
 SE ALGO NÃO FUNCIONAR
-No painel, "Ver/editar textos..." > Diagnóstico, para copiar um relatório da tela e usar no ajuste da extensão.
+"Ver/editar textos e etapas" > Diagnóstico copia um relatório da tela.
+O relatório inclui a descrição do ticket: apague dados do cliente antes de enviar.
