@@ -12,6 +12,7 @@ let origem = "";
 let incerto = "";       // gravação sem resposta: "ticket", "privado" ou "publico"
 let ocupado = false;
 let etapaDepois = "";
+let criadoAqui = 0;     // número do ticket criado nesta tela
 let vez = 0;            // descarta respostas de buscas antigas
 const nomeProprio = (s) => s.trim().replace(/\s+/g, " ").replace(/^\p{Ll}|(?<=\s)\p{Ll}(?=\p{L}{3})/gu, (l) => l.toUpperCase());
 let abaDoTicket = Number(new URLSearchParams(location.search).get("aba")) || 0;
@@ -148,6 +149,62 @@ async function escrever() {
   st("Revise os textos. Nada foi gravado ainda.");
 }
 
+// ---------- base de conhecimento ----------
+async function mostrarBase() {
+  const casos = await Base.lista(), novos = casos.filter((c) => !c.copiado);
+  $("notaBase").textContent = novos.length
+    ? `${novos.length} ${novos.length === 1 ? "caso novo" : "casos novos"}. Tire no × os que não interessam.` + (novos.length > Base.POR_VEZ ? ` Copio ${Base.POR_VEZ} por vez.` : "")
+    : "Nenhum caso novo. Eles entram aqui quando você clica em Criar tudo.";
+  $("casos").textContent = "";
+  novos.forEach((c) => {
+    const d = document.createElement("div"), t = document.createElement("span"), x = document.createElement("button");
+    d.className = "caso";
+    t.textContent = `#${c.numero} · ${c.titulo || c.relato} · ${c.cliente}`;
+    x.textContent = "×";
+    x.title = "Tirar da lista";
+    x.onclick = () => rodar(async () => {
+      if (!confirm(`Tirar o caso do ticket #${c.numero} da lista? O ticket no Acelerato não muda.`)) return;
+      await Base.remover(c.id);
+      await mostrarBase();
+    });
+    d.append(t, x);
+    $("casos").append(d);
+  });
+  $("copiarBase").disabled = !novos.length;
+  $("recopiarBase").hidden = !(await chrome.storage.local.get({ ultimaCopia: [] })).ultimaCopia.length;
+}
+async function copiarBase() {
+  const novos = (await Base.lista()).filter((c) => !c.copiado).slice(0, Base.POR_VEZ);
+  if (!novos.length) return st("Nenhum caso novo para copiar.", true);
+  await navigator.clipboard.writeText(Base.texto(novos));
+  const ids = novos.map((c) => c.id);
+  await chrome.storage.local.set({ ultimaCopia: ids });
+  await Base.marcar(ids);
+  await mostrarBase();
+  st(`Copiei ${novos.length} ${novos.length === 1 ? "caso" : "casos"}. Agora cole no chat da skill.`);
+}
+async function recopiarBase() {
+  const { ultimaCopia } = await chrome.storage.local.get({ ultimaCopia: [] });
+  const casos = (await Base.lista()).filter((c) => ultimaCopia.includes(c.id));
+  await navigator.clipboard.writeText(Base.texto(casos));
+  st(`Copiei de novo ${casos.length} ${casos.length === 1 ? "caso" : "casos"}. Agora cole no chat da skill.`);
+}
+// Os comentários já estão no ticket: uma falha aqui só vira aviso, nunca interrompe.
+async function guardarCaso(n) {
+  if (!$("fazBase").checked || !($("privado").value.trim() || $("relato").value.trim())) return "";
+  try {
+    const cat = $("categoria").selectedOptions[0];
+    const guardou = await Base.guardar({
+      numero: n, titulo: aberto.titulo, cliente: aberto.organizacao, categoria: criadoAqui === n && cat && cat.value ? cat.text : "",
+      pedido: aberto.descricao, relato: $("relato").value, interno: $("privado").value
+    });
+    await mostrarBase();
+    return guardou ? "\nCaso guardado para a base de conhecimento." : "";
+  } catch (_) {
+    return "\nNão consegui guardar o caso para a base de conhecimento.";
+  }
+}
+
 // ---------- gravação ----------
 async function criar() {
   const novo = !existente();
@@ -187,7 +244,7 @@ async function criar() {
       });
       feito.push("ticket #" + n);
       // Daqui em diante o ticket existe: uma nova tentativa só faz o que faltou.
-      $("numero").value = n;
+      $("numero").value = criadoAqui = n;
       aberto = { numero: n, titulo: val("titulo"), organizacao: $("organizacao").selectedOptions[0].text, contato: "", descricao: val("descricao") };
       $("notaTicket").textContent = `#${n} · ${aberto.titulo} · ${aberto.organizacao}`;
       $("abrir").hidden = false;
@@ -209,10 +266,10 @@ async function criar() {
       $("fazPublico").checked = false;
       feito.push("comentário público");
     }
-    let nota = "", movido = "";
+    let nota = await guardarCaso(n), movido = "";
     if (novo && val("nomeContato")) {
       const gravou = await Acelerato.gravarContato(n, nomeProprio(val("nomeContato"))).catch(() => false);
-      if (!gravou) nota = "\nNão consegui preencher o Nome de contato no ticket: preencha lá.";
+      if (!gravou) nota += "\nNão consegui preencher o Nome de contato no ticket: preencha lá.";
     }
     if ($("fazEtapa").checked) {
       etapa = "etapa";
@@ -251,7 +308,7 @@ async function rodar(fn) {
 function limpar() {
   ["busca", "numero", "nomeContato", "relato", "titulo", "descricao", "privado", "publico"].forEach((id) => ($(id).value = ""));
   opcoes($("organizacao"), [], "Busque o cliente"); opcoes($("contato"), [], "Escolha a organização");
-  $("fazPrivado").checked = $("fazPublico").checked = $("fazEtapa").checked = true;
+  $("fazPrivado").checked = $("fazPublico").checked = $("fazEtapa").checked = $("fazBase").checked = true;
   $("notaTicket").textContent = incerto = "";
   $("abrir").hidden = true;
   aberto = null;
@@ -273,6 +330,8 @@ $("busca").onkeydown = (e) => { if (e.key === "Enter") rodar(buscarCliente); };
 $("organizacao").onchange = () => buscarContatos().catch((e) => st("Não busquei os contatos: " + textoErro(e) + ".", true));
 $("carregar").onclick = () => rodar(async () => { await carregarTicket(); st("Ticket encontrado."); });
 $("atualizar").onclick = () => rodar(async () => { await carregarListas(true); st("Listas atualizadas."); });
+$("copiarBase").onclick = () => rodar(copiarBase);
+$("recopiarBase").onclick = () => rodar(recopiarBase);
 $("lerLig").onclick = () => rodar(lerLigacoes);
 $("ligacao").onchange = usarLigacao;
 $("hora").oninput = $("duracao").oninput = mostrarHorario;
@@ -300,6 +359,7 @@ chrome.runtime.onMessage.addListener((m) => {
 limpar();
 rodar(async () => {
   await mostrarEtapa();
+  await mostrarBase();
   await lerLigacoes();
   origem = (await Acelerato.acesso()).origem;
   // As listas só fazem falta para ticket novo: se falharem, ainda dá para comentar em um existente.

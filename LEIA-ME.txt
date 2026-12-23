@@ -1,4 +1,4 @@
-HELPDESK AUTOFILL 6.5 - ticket e comentários escritos por IA, nada é gravado sem o seu clique
+HELPDESK AUTOFILL 6.6 - ticket e comentários escritos por IA, nada é gravado sem o seu clique
 
 INSTALAR (Chrome ou Edge)
 1. Deixe esta pasta em um lugar fixo do computador.
@@ -41,6 +41,15 @@ USAR
 7. As etapas seguintes, como Validação solicitante, você move no ticket.
 
 Se algo falhar no meio, clique de novo: só é feito o que faltou.
+
+BASE DE CONHECIMENTO
+1. Com "Guardar para a base de conhecimento" marcado, o "Criar tudo" também
+   guarda o caso (cliente, título, pedido, o que foi feito, comentário interno).
+2. Na parte 6 da janela, tire no × os casos que não interessam.
+3. Clique em "Copiar casos novos" e cole no chat da skill. O texto já pede para
+   registrar na base com a skill. Cada caso só é copiado uma vez.
+Os casos ficam só neste navegador: os do trabalho não aparecem em casa, e
+remover a extensão apaga a lista. O painel antigo não guarda casos.
 
 PAINEL ANTIGO
 Sem o token, o "H" abre o painel na página do ticket, que lê a tela e tenta
